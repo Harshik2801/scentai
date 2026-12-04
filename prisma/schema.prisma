@@ -1,0 +1,169 @@
+// ScentAI â€” Prisma schema (Task 1: Project Scaffolding, Database Schema & Auth)
+//
+// Runtime note: while PostgreSQL is unavailable this schema still "generates" a
+// client (prisma generate needs no running DB). The app falls back to sample
+// data (lib/products.ts) until a migration is applied against a live DB.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum FeaturedTag {
+  NEW_LAUNCH
+  BEST_SELLER
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reviews     Review[]
+  orders      Order[]
+  storeReview StoreReview?
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  slug     String    @unique
+  products Product[]
+}
+
+model Product {
+  id          String         @id @default(cuid())
+  slug        String          @unique
+  name        String
+  brand       String
+  description String
+  notes       String[]
+  sizeMl      Int
+  priceCents  Int
+  costCents   Int
+  stock       Int            @default(0)
+  gender      String         @default("unisex") // women | men | unisex
+  rating      Float          @default(0)
+  categoryId  String
+  category    Category       @relation(fields: [categoryId], references: [id])
+  images      ProductImage[]
+  reviews     Review[]
+  orderItems  OrderItem[]
+  featured    FeaturedProduct?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([categoryId])
+}
+
+/// A perfume shown in the home page hero carousel. One row per featured product.
+/// Admins add/remove rows, reorder them (position) and pick the colours.
+model FeaturedProduct {
+  id        String      @id @default(cuid())
+  productId String      @unique
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tag       FeaturedTag
+  position  Int         @default(0)
+  colorFrom String // hex like #fbbf24, bottle liquid (top)
+  colorTo   String // hex, bottle liquid (bottom)
+  glow      String // hex, background glow behind the bottle
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([position])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  url       String
+  altText   String?
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  productId   String
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?   @relation(fields: [authorId], references: [id])
+  authorName  String?
+  rating      Int
+  title       String
+  body        String
+  createdAt   DateTime @default(now())
+
+  @@index([productId])
+  // One review per user per product. Rows with a NULL author (seed data) never conflict.
+  @@unique([productId, authorId])
+}
+
+model Order {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id])
+  status     OrderStatus @default(PENDING)
+  totalCents Int
+  // Mock checkout: shipping details are stored on the order as a snapshot.
+  shipName       String
+  shipLine1      String
+  shipCity       String
+  shipPostalCode String
+  shipCountry    String
+  items      OrderItem[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  quantity   Int
+  priceCents Int
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+/// A review of the shop itself (service, delivery, packaging), not of a perfume.
+/// Customers with at least one purchased order may write one; seeded sample rows have no author.
+model StoreReview {
+  id         String   @id @default(cuid())
+  authorId   String?  @unique // one store review per user (NULLs never conflict)
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorName String?
+  rating     Int
+  title      String
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
