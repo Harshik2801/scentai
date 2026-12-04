@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isUploadUrl } from "@/lib/upload-url";
 
 /**
  * Input validation at the trust boundary. Everything that arrives from the
@@ -93,14 +94,26 @@ export type ReviewInput = z.infer<typeof reviewSchema>;
  */
 export const ALLOWED_IMAGE_HOSTS = ["picsum.photos", "fastly.picsum.photos"];
 
+const remoteImageUrl = z
+  .string()
+  .url("Enter a full image URL.")
+  .refine((u) => {
+    // Zod 4 may run this even when .url() already failed, and new URL() throws on bad input.
+    try {
+      const url = new URL(u);
+      return url.protocol === "https:" && ALLOWED_IMAGE_HOSTS.includes(url.hostname);
+    } catch {
+      return false;
+    }
+  }, `Images must be https URLs from: ${ALLOWED_IMAGE_HOSTS.join(", ")}.`);
+
+/** An uploaded photo (/api/uploads/<uuid>.jpg) or an https URL from an allowed host. */
 const imageUrl = z
   .string()
   .trim()
-  .url("Enter a full image URL.")
-  .refine((u) => {
-    const url = new URL(u);
-    return url.protocol === "https:" && ALLOWED_IMAGE_HOSTS.includes(url.hostname);
-  }, `Images must be https URLs from: ${ALLOWED_IMAGE_HOSTS.join(", ")}.`);
+  .refine((u) => isUploadUrl(u) || remoteImageUrl.safeParse(u).success, {
+    message: `Upload a photo, or use an https URL from: ${ALLOWED_IMAGE_HOSTS.join(", ")}.`,
+  });
 
 export const productInputSchema = z.object({
   name: z.string().trim().min(2, "Enter a name.").max(80),
@@ -175,3 +188,12 @@ export const optionNameSchema = z.object({
 
 export const OPTION_LISTS = ["category", "gender", "tag"] as const;
 export type OptionList = (typeof OPTION_LISTS)[number];
+/** Facts sent with the photo to the AI description generator (only the name is required). */
+export const aiDescriptionSpecsSchema = z.object({
+  name: z.string().trim().max(80).default(""),
+  brand: z.string().trim().max(60).default(""),
+  category: z.string().trim().max(60).default(""),
+  gender: z.string().trim().max(50).default(""),
+  sizeMl: z.number().int().min(1).max(1000).optional(),
+  notes: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+});

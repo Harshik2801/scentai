@@ -75,6 +75,12 @@ export function ProductForm({
   const [slugTouched, setSlugTouched] = useState(editing);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [aiFile, setAiFile] = useState<File | null>(null); // latest photo picked this session
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiResult, setAiResult] = useState<{ title: string; tags: string[] } | null>(null);
 
   const set = (key: keyof typeof v) => (e: { target: { value: string } }) => {
     const value = e.target.value;
@@ -85,6 +91,88 @@ export function ProductForm({
       ...(key === "name" && !slugTouched ? { slug: slugify(value) } : {}),
     }));
   };
+
+  /** Upload each chosen photo, add its URL to the images list, remember the last one for the AI. */
+  async function uploadPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    setUploadError("");
+    setUploading(true);
+    const urls: string[] = [];
+    for (const file of Array.from(files)) {
+      const form = new FormData();
+      form.append("image", file);
+      try {
+        const res = await fetch("/api/admin/uploads", { method: "POST", body: form });
+        const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+        if (!res.ok || !data.url) {
+          setUploadError(data.error ?? `Upload failed (${res.status}).`);
+          continue;
+        }
+        urls.push(data.url);
+        setAiFile(file);
+      } catch {
+        setUploadError("Network error. Please try again.");
+      }
+    }
+    if (urls.length) {
+      setV((prev) => ({ ...prev, images: [prev.images.trim(), ...urls].filter(Boolean).join("\n") }));
+    }
+    setUploading(false);
+  }
+
+  /** Send the photo + typed specs to the AI route and fill the description with the result. */
+  async function generateWithAi() {
+    setAiError("");
+    if (!aiFile) {
+      setAiError("Upload a product photo first.");
+      return;
+    }
+    const form = new FormData();
+    form.append("image", aiFile);
+    form.append(
+      "specs",
+      JSON.stringify({
+        name: v.name,
+        brand: v.brand,
+        category: categories.find((c) => c.value === v.categoryId)?.label ?? "",
+        gender: genders.find((g) => g.value === v.gender)?.label ?? "",
+        sizeMl: Number(v.sizeMl) || undefined,
+        notes: v.notes.split(",").map((n) => n.trim()).filter(Boolean),
+      }),
+    );
+    setAiBusy(true);
+    try {
+      const res = await fetch("/api/admin/ai/description", { method: "POST", body: form });
+      const data = (await res.json().catch(() => ({}))) as {
+        title?: string;
+        description?: string;
+        tags?: string[];
+        name?: string;
+        brand?: string;
+        notes?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.description) {
+        setAiError(data.error ?? `Request failed (${res.status}).`);
+        return;
+      }
+      // The description is replaced; name, brand and notes only fill fields the admin left empty.
+      setV((prev) => ({
+        ...prev,
+        description: data.description ?? prev.description,
+        name: prev.name.trim() ? prev.name : (data.name ?? ""),
+        brand: prev.brand.trim() ? prev.brand : (data.brand ?? ""),
+        notes: prev.notes.trim() ? prev.notes : (data.notes ?? []).join(", "),
+        ...(!prev.name.trim() && !slugTouched && data.name ? { slug: slugify(data.name) } : {}),
+      }));
+      setAiResult({ title: data.title ?? "", tags: data.tags ?? [] });
+      toast.success("Generated. Check the name, brand, notes and description before saving.");
+    } catch {
+      setAiError("Network error. Please try again.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -215,8 +303,30 @@ export function ProductForm({
           onChange={set("description")}
         />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="p-images">Image URLs (one per line, https://picsum.photos/...)</Label>
+      <div className="space-y-2">
+        <Label htmlFor="p-photos">Product photos</Label>
+        <Input
+          id="p-photos"
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/webp"
+          disabled={uploading}
+          onChange={(e) => {
+            void uploadPhotos(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <p className="text-xs text-muted-foreground">
+          {uploading ? "Uploading..." : "JPEG, PNG or WebP, up to 5 MB each. The first photo is the main one."}
+        </p>
+        {uploadError && (
+          <p role="alert" className="text-sm text-destructive">
+            {uploadError}
+          </p>
+        )}
+        <Label htmlFor="p-images" className="pt-2">
+          Image list (one per line: uploaded photos, or https://picsum.photos/... URLs)
+        </Label>
         <textarea
           id="p-images"
           required
@@ -224,10 +334,49 @@ export function ProductForm({
           className={textareaClass}
           value={v.images}
           onChange={set("images")}
-          placeholder="https://picsum.photos/seed/my-perfume/800/1000"
+          placeholder="Upload a photo above, or paste a URL"
         />
       </div>
-
+      <div className="space-y-3 rounded-lg border border-dashed border-input p-4">
+        <p className="text-sm font-medium">AI description</p>
+        <p className="text-xs text-muted-foreground">
+          Upload a photo of the bottle above, then click the button. The AI reads the brand and name
+          from the bottle and writes the description. It fills empty name, brand and notes fields only,
+          so anything you typed is kept. Its notes are a best guess: check them before saving.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={aiBusy || uploading}
+            onClick={generateWithAi}
+          >
+            {aiBusy ? "Generating..." : "Generate Description with AI"}
+          </Button>
+        </div>
+        {aiError && (
+          <p role="alert" className="text-sm text-destructive">
+            {aiError}
+          </p>
+        )}
+        {aiResult && (
+          <div className="space-y-2 text-sm">
+            <p>
+              <span className="font-medium">Suggested SEO title:</span> {aiResult.title}{" "}
+              <button
+                type="button"
+                className="text-xs underline"
+                onClick={() => set("name")({ target: { value: aiResult.title } })}
+              >
+                Use as name
+              </button>
+            </p>
+            <p>
+              <span className="font-medium">Suggested tags:</span> {aiResult.tags.join(", ")}
+            </p>
+          </div>
+        )}
+      </div>
       <Button type="submit" disabled={saving}>
         {saving ? "Saving..." : editing ? "Save changes" : "Create perfume"}
       </Button>

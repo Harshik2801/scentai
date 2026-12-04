@@ -52,3 +52,6 @@ next-env.d.ts
 ai-service/.venv/
 __pycache__/
 .pytest_cache/
+
+# admin photo uploads (local disk)
+/uploads/

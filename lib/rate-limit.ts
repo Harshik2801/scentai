@@ -26,6 +26,8 @@ export const LIMITS = {
   reviewsPerUser: { limit: 10, windowMs: 60 * MINUTE },
   /** Admin create/update/delete calls; generous, mainly a brake on a stolen session or a script. */
   adminWritesPerUser: { limit: 300, windowMs: 10 * MINUTE },
+  /** AI description calls cost money (vision model), so they get their own, tighter limit. */
+  aiGenerationsPerUser: { limit: 20, windowMs: 10 * MINUTE },
 } satisfies Record<string, Policy>;
 
 type Bucket = { count: number; resetAt: number };

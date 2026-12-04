@@ -1,13 +1,21 @@
 """ScentAI AI service. Run: uvicorn main:app --reload --port 8000"""
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, File, Form, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import get_settings
-from schemas import HealthResponse
+from schemas import DescriptionResponse, ErrorResponse, HealthResponse, ProductSpecs
+from services.description_generator import generate_description
 from services.llm_client import LLMClient, LLMError, get_llm_client
 
-app = FastAPI(title="ScentAI AI Service", version="0.1.0")
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+app = FastAPI(title="ScentAI AI Service", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -15,6 +23,22 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+# Every error leaves the service as {"error": "..."}, matching ErrorResponse.
+@app.exception_handler(StarletteHTTPException)
+async def http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    first = exc.errors()[0] if exc.errors() else {}
+    where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
+    return JSONResponse(
+        {"error": f"Invalid request: {where or 'body'}: {first.get('msg', 'invalid')}"},
+        status_code=400,
+    )
 
 
 @app.get("/ai/health", response_model=HealthResponse)
@@ -27,3 +51,37 @@ async def health(response: Response) -> HealthResponse:
         response.status_code = 503
         return HealthResponse(status="degraded", openai_connected=False, detail=str(exc))
     return HealthResponse(status="ok", openai_connected=True)
+
+
+@app.post(
+    "/ai/descriptions",
+    response_model=DescriptionResponse,
+    responses={400: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
+)
+async def descriptions(
+    image: UploadFile | None = File(default=None),
+    specs: str = Form(...),
+) -> DescriptionResponse | JSONResponse:
+    """Multipart form: `image` (jpeg/png/webp, max 5 MB) and `specs` (JSON string)."""
+    if image is None or not image.filename:
+        return JSONResponse({"error": "An image is required."}, status_code=400)
+    if image.content_type not in ALLOWED_IMAGE_TYPES:
+        return JSONResponse({"error": "Image must be JPEG, PNG or WebP."}, status_code=400)
+    data = await image.read(MAX_IMAGE_BYTES + 1)
+    if not data:
+        return JSONResponse({"error": "The image file is empty."}, status_code=400)
+    if len(data) > MAX_IMAGE_BYTES:
+        return JSONResponse({"error": "Image is larger than 5 MB."}, status_code=400)
+
+    try:
+        parsed = ProductSpecs.model_validate_json(specs)
+    except ValidationError as exc:
+        msg = exc.errors()[0]["msg"] if exc.errors() else "invalid"
+        return JSONResponse({"error": f"Invalid specs: {msg}"}, status_code=400)
+
+    try:
+        return await generate_description(
+            get_llm_client(), data, image.content_type, parsed
+        )
+    except LLMError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)

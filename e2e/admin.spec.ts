@@ -116,7 +116,7 @@ test("create a perfume, see it in the store, change its stock, then delete it", 
   await page.getByLabel("Stock", { exact: true }).fill("9");
   await page.getByLabel(/Fragrance notes/).fill("Musk, Cedar, Amber");
   await page.getByLabel("Description").fill("A perfume created by the admin browser test.");
-  await page.getByLabel(/Image URLs/).fill("https://picsum.photos/seed/e2e-admin/800/1000");
+  await page.getByLabel(/Image list/).fill("https://picsum.photos/seed/e2e-admin/800/1000");
   await page.getByRole("button", { name: "Create perfume" }).click();
 
   await expect(page).toHaveURL(/\/admin\/products$/);
@@ -237,7 +237,7 @@ test("add a new category and gender straight from the perfume form's dropdowns",
   await page.getByLabel("Price ($)").fill("55");
   await page.getByLabel(/Fragrance notes/).fill("Caramel, Vanilla");
   await page.getByLabel("Description").fill("Saved with a category and gender added from the form.");
-  await page.getByLabel(/Image URLs/).fill("https://picsum.photos/seed/e2e-dropdown/800/1000");
+  await page.getByLabel(/Image list/).fill("https://picsum.photos/seed/e2e-dropdown/800/1000");
   await page.getByRole("button", { name: "Create perfume" }).click();
   await expect(page).toHaveURL(/\/admin\/products$/);
 
