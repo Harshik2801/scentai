@@ -47,3 +47,8 @@ next-env.d.ts
 
 # local database backups
 /backups/
+
+# python AI service
+ai-service/.venv/
+__pycache__/
+.pytest_cache/
