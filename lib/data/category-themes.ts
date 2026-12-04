@@ -68,6 +68,17 @@ export const categoryThemes: Record<string, CategoryTheme> = {
   },
 };
 
-export function getTheme(slug: string): CategoryTheme {
-  return categoryThemes[slug] ?? categoryThemes.all;
+/**
+ * Theme for a category slug. Categories added in the admin panel have no entry here yet,
+ * so they get the neutral colours with their own name and a generic tagline.
+ */
+export function getTheme(slug: string, name?: string): CategoryTheme {
+  const known = categoryThemes[slug];
+  if (known) return known;
+  return {
+    ...categoryThemes.all,
+    slug,
+    name: name ?? slug,
+    tagline: "A new ScentAI fragrance family",
+  };
 }

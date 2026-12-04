@@ -22,7 +22,7 @@ export function CategoryTiles({
     ...categories.map((c) => ({
       slug: c.slug,
       name: c.name,
-      tagline: getTheme(c.slug).tagline,
+      tagline: getTheme(c.slug, c.name).tagline,
       count: counts[c.slug] ?? 0,
     })),
     {
@@ -44,7 +44,7 @@ export function CategoryTiles({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map((t, i) => {
-          const theme = getTheme(t.slug);
+          const theme = getTheme(t.slug, t.name);
           const isAll = t.slug === "all";
           return (
             <Link

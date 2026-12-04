@@ -18,11 +18,6 @@ enum Role {
   ADMIN
 }
 
-enum FeaturedTag {
-  NEW_LAUNCH
-  BEST_SELLER
-}
-
 enum OrderStatus {
   PENDING
   PAID
@@ -63,7 +58,8 @@ model Product {
   priceCents  Int
   costCents   Int
   stock       Int            @default(0)
-  gender      String         @default("unisex") // women | men | unisex
+  gender      String         @default("unisex") // slug of a Gender row (admin-editable list)
+  genderOption Gender        @relation(fields: [gender], references: [slug])
   rating      Float          @default(0)
   categoryId  String
   category    Category       @relation(fields: [categoryId], references: [id])
@@ -83,7 +79,8 @@ model FeaturedProduct {
   id        String      @id @default(cuid())
   productId String      @unique
   product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  tag       FeaturedTag
+  tag       String // slug of a FeaturedTag row (admin-editable list)
+  tagOption FeaturedTag @relation(fields: [tag], references: [slug])
   position  Int         @default(0)
   colorFrom String // hex like #fbbf24, bottle liquid (top)
   colorTo   String // hex, bottle liquid (bottom)
@@ -92,6 +89,21 @@ model FeaturedProduct {
   updatedAt DateTime    @updatedAt
 
   @@index([position])
+}
+
+/// Admin-editable dropdown list for Product.gender (e.g. women, men, unisex).
+/// The slug is stored on products and never changes; the name can be renamed.
+model Gender {
+  slug     String    @id
+  name     String    @unique
+  products Product[]
+}
+
+/// Admin-editable dropdown list of carousel tags (e.g. NEW_LAUNCH = "New Launch").
+model FeaturedTag {
+  slug     String            @id
+  name     String            @unique
+  featured FeaturedProduct[]
 }
 
 model ProductImage {

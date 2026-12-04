@@ -84,3 +84,94 @@ export const reviewSchema = z.object({
 });
 
 export type ReviewInput = z.infer<typeof reviewSchema>;
+
+// ---------------------------------------------------------------- admin (Task 4)
+
+/**
+ * Image hosts next/image may load (must match images.remotePatterns in next.config.ts).
+ * An admin entering any other host would break the product page, so it is rejected here.
+ */
+export const ALLOWED_IMAGE_HOSTS = ["picsum.photos", "fastly.picsum.photos"];
+
+const imageUrl = z
+  .string()
+  .trim()
+  .url("Enter a full image URL.")
+  .refine((u) => {
+    const url = new URL(u);
+    return url.protocol === "https:" && ALLOWED_IMAGE_HOSTS.includes(url.hostname);
+  }, `Images must be https URLs from: ${ALLOWED_IMAGE_HOSTS.join(", ")}.`);
+
+export const productInputSchema = z.object({
+  name: z.string().trim().min(2, "Enter a name.").max(80),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Slug: lowercase letters, numbers and dashes only.")
+    .max(80),
+  brand: z.string().trim().min(2, "Enter a brand.").max(60),
+  description: z.string().trim().min(10, "The description needs at least 10 characters.").max(2000),
+  notes: z
+    .array(z.string().trim().min(1).max(40))
+    .min(1, "Add at least one fragrance note.")
+    .max(10),
+  sizeMl: z.number().int().min(1, "Size must be at least 1 ml.").max(1000),
+  // Money in integer cents (the form converts dollars to cents).
+  priceCents: z.number().int().min(1, "Price must be above zero.").max(10_000_000),
+  costCents: z.number().int().min(0).max(10_000_000),
+  stock: z.number().int().min(0, "Stock cannot be negative.").max(100_000),
+  // Slugs of rows in the admin-editable Gender list (existence is checked on save).
+  gender: z.string().trim().min(1, "Pick a gender.").max(50),
+  categoryId: z.string().min(1, "Pick a category.").max(50),
+  images: z
+    .array(z.object({ url: imageUrl, altText: z.string().trim().max(120).optional() }))
+    .min(1, "Add at least one image URL.")
+    .max(8),
+});
+
+export type ProductInput = z.infer<typeof productInputSchema>;
+
+/** PATCH: any subset of the fields (e.g. only `stock` from the quick editor). */
+export const productUpdateSchema = productInputSchema
+  .partial()
+  .refine((d) => Object.keys(d).length > 0, "Nothing to update.");
+
+export type ProductUpdate = z.infer<typeof productUpdateSchema>;
+
+export const orderStatusSchema = z.object({
+  status: z.enum(["PENDING", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"]),
+});
+
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i, "Colours must look like #a1b2c3.");
+
+export const featuredCreateSchema = z.object({
+  productId: z.string().min(1, "Pick a perfume.").max(50),
+  // Slug of a row in the admin-editable FeaturedTag list (existence is checked on save).
+  tag: z.string().trim().min(1, "Pick a tag.").max(50),
+  colorFrom: hex,
+  colorTo: hex,
+  glow: hex,
+});
+
+export const featuredUpdateSchema = featuredCreateSchema
+  .omit({ productId: true })
+  .partial()
+  .refine((d) => Object.keys(d).length > 0, "Nothing to update.");
+
+export const featuredReorderSchema = z.object({
+  ids: z.array(z.string().min(1).max(50)).min(1).max(50),
+});
+
+/** Name of a new or renamed dropdown option (category, gender, featured tag). */
+export const optionNameSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "The name needs at least 2 characters.")
+    .max(40, "Keep the name under 40 characters.")
+    .regex(/[a-z0-9]/i, "Use at least one letter or number."),
+});
+
+export const OPTION_LISTS = ["category", "gender", "tag"] as const;
+export type OptionList = (typeof OPTION_LISTS)[number];

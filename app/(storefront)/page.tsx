@@ -47,7 +47,7 @@ export default async function HomePage({
       sizeMl: p.sizeMl,
       priceCents: p.priceCents,
       stock: p.stock,
-      gender: p.gender,
+      gender: p.genderName,
       rating: p.rating,
       reviewCount: p.reviewCount,
       images: p.images.map((i) => ({ url: i.url })),

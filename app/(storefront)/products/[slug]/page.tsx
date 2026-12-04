@@ -82,7 +82,7 @@ export default async function ProductPage({
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">{product.category.name}</Badge>
             <Badge variant="outline" className="capitalize">
-              {product.gender}
+              {product.genderName}
             </Badge>
             <Badge variant="outline">{product.sizeMl} ml</Badge>
             {product.stock > 0 ? (

@@ -5,13 +5,14 @@ import { ArrowLeftIcon } from "lucide-react";
 import { ProductFilters } from "@/components/product-filters";
 import { ProductCard } from "@/components/product-card";
 import { PerfumeBottle } from "@/components/perfume-bottle";
-import { categoryThemes, getTheme } from "@/lib/data/category-themes";
+import { getTheme } from "@/lib/data/category-themes";
 import { getCategories, getProducts } from "@/lib/products";
 import { parseProductQueryOrDefault } from "@/lib/validation";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  return { title: getTheme(slug).name };
+  const category = (await getCategories()).find((c) => c.slug === slug);
+  return { title: getTheme(slug, category?.name).name };
 }
 
 export default async function CategoryPage({
@@ -32,7 +33,9 @@ export default async function CategoryPage({
   const filters = parseProductQueryOrDefault(sp);
   // A family page is fixed to its own family; "Browse all" honours the dropdown (?category=).
   const products = await getProducts({ ...filters, category: isAll ? filters.category : slug });
-  const theme = getTheme(slug);
+  const nameOf = (s: string) => categories.find((c) => c.slug === s)?.name;
+  // Categories added in the admin panel use the neutral theme with their own name.
+  const theme = getTheme(slug, nameOf(slug));
 
   const banner = isAll
     ? "linear-gradient(120deg, #f59e0b 0%, #db2777 50%, #7c3aed 100%)"
@@ -72,7 +75,7 @@ export default async function CategoryPage({
         </div>
         <div className="pointer-events-none absolute -bottom-2 right-4 hidden items-end sm:flex">
           {bannerBottles.map((s, i) => {
-            const th = getTheme(s);
+            const th = getTheme(s, nameOf(s));
             return (
               <PerfumeBottle
                 key={`${s}-${i}`}
@@ -92,7 +95,7 @@ export default async function CategoryPage({
       {/* jump to another family */}
       <nav className="mt-5 flex flex-wrap gap-2" aria-label="Fragrance families">
         {[...categories.map((c) => c.slug), "all"].map((s) => {
-          const th = categoryThemes[s];
+          const th = getTheme(s, nameOf(s));
           const active = s === slug;
           return (
             <Link

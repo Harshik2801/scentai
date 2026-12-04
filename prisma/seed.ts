@@ -1,4 +1,4 @@
-import { FeaturedTag, PrismaClient, Role } from "@prisma/client";
+import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { categories, products } from "../lib/data/catalog";
 import { featuredConfig } from "../lib/data/featured";
@@ -18,6 +18,19 @@ const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding ScentAI database…");
+
+  // Editable dropdown lists (the migration creates the same rows; upsert keeps renames).
+  for (const g of [
+    { slug: "women", name: "Women" },
+    { slug: "men", name: "Men" },
+    { slug: "unisex", name: "Unisex" },
+  ]) {
+    await prisma.gender.upsert({ where: { slug: g.slug }, update: {}, create: g });
+  }
+  const TAGS = { "New Launch": "NEW_LAUNCH", "Best Seller": "BEST_SELLER" } as const;
+  for (const [name, slug] of Object.entries(TAGS)) {
+    await prisma.featuredTag.upsert({ where: { slug }, update: {}, create: { slug, name } });
+  }
 
   for (const c of categories) {
     await prisma.category.upsert({
@@ -42,7 +55,8 @@ async function main() {
         priceCents: p.priceCents,
         costCents: p.costCents,
         stock: p.stock,
-        gender: p.gender,
+        // A create that uses `connect` for one relation must use it for all of them.
+        genderOption: { connect: { slug: p.gender } },
         rating: p.rating,
         category: { connect: { slug: p.categorySlug } },
         images: {
@@ -100,7 +114,7 @@ async function main() {
       update: {},
       create: {
         productId: product.id,
-        tag: f.tag === "New Launch" ? FeaturedTag.NEW_LAUNCH : FeaturedTag.BEST_SELLER,
+        tag: TAGS[f.tag],
         position,
         colorFrom: f.from,
         colorTo: f.to,

@@ -31,7 +31,8 @@ export type ProductView = {
   priceCents: number;
   costCents: number;
   stock: number;
-  gender: string;
+  gender: string; // slug of the Gender row
+  genderName: string; // its display name ("Women")
   rating: number;
   reviewCount: number;
   category: { id: string; name: string; slug: string };
@@ -96,6 +97,7 @@ function seedToView(p: ProductSeed): ProductView {
     costCents: p.costCents,
     stock: p.stock,
     gender: p.gender,
+    genderName: p.gender.charAt(0).toUpperCase() + p.gender.slice(1),
     rating: p.rating,
     reviewCount: p.reviews.length,
     category: { id: cat.id, name: cat.name, slug: cat.slug },
@@ -112,7 +114,9 @@ function seedToView(p: ProductSeed): ProductView {
 }
 
 /** A product row as loaded by getProducts (reviews only counted) or getProductBySlug (full reviews). */
-type DbProduct = Prisma.ProductGetPayload<{ include: { category: true; images: true } }> & {
+type DbProduct = Prisma.ProductGetPayload<{
+  include: { category: true; images: true; genderOption: true };
+}> & {
   reviews?: (Prisma.ReviewGetPayload<object> & { author?: { name: string | null } | null })[];
   _count?: { reviews: number };
 };
@@ -130,6 +134,7 @@ function mapPrisma(p: DbProduct): ProductView {
     costCents: p.costCents,
     stock: p.stock,
     gender: p.gender,
+    genderName: p.genderOption.name,
     rating: p.rating,
     reviewCount: p._count?.reviews ?? p.reviews?.length ?? 0,
     category: { id: p.category.id, name: p.category.name, slug: p.category.slug },
@@ -178,7 +183,12 @@ export async function getProducts(q: ProductQuery = {}): Promise<ProductView[]> 
       where,
       orderBy,
       // Lists only need the review COUNT, not every review row.
-      include: { category: true, images: true, _count: { select: { reviews: true } } },
+      include: {
+        category: true,
+        images: true,
+        genderOption: true,
+        _count: { select: { reviews: true } },
+      },
     });
     return rows.map(mapPrisma);
   }, fallback);
@@ -193,6 +203,7 @@ export async function getProductBySlug(slug: string): Promise<ProductView | null
       include: {
         category: true,
         images: true,
+        genderOption: true,
         reviews: { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } },
       },
     });
@@ -203,14 +214,13 @@ export async function getProductBySlug(slug: string): Promise<ProductView | null
 // --- featured (home page hero) -------------------------------------------
 
 export type FeaturedView = {
-  tag: string; // "New Launch" | "Best Seller"
+  tag: string; // display name of the FeaturedTag row, e.g. "New Launch"
   from: string;
   to: string;
   glow: string;
   product: ProductView;
 };
 
-const TAG_LABEL = { NEW_LAUNCH: "New Launch", BEST_SELLER: "Best Seller" } as const;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 // Neutral gold/rose defaults if a stored colour is malformed.
 const DEFAULT_COLORS = { from: "#fde68a", to: "#9d174d", glow: "#f0abfc" };
@@ -234,13 +244,19 @@ export async function getFeatured(): Promise<FeaturedView[]> {
     const rows = await prisma.featuredProduct.findMany({
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       include: {
+        tagOption: { select: { name: true } },
         product: {
-          include: { category: true, images: true, _count: { select: { reviews: true } } },
+          include: {
+            category: true,
+            images: true,
+            genderOption: true,
+            _count: { select: { reviews: true } },
+          },
         },
       },
     });
     return rows.map((r) => ({
-      tag: TAG_LABEL[r.tag],
+      tag: r.tagOption.name,
       from: safeColor(r.colorFrom, DEFAULT_COLORS.from),
       to: safeColor(r.colorTo, DEFAULT_COLORS.to),
       glow: safeColor(r.glow, DEFAULT_COLORS.glow),

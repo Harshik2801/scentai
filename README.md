@@ -1,9 +1,9 @@
 # ScentAI
 
 AI-powered perfume e-commerce storefront. This repository currently contains the
-**Tasks 1 to 3** from the implementation plan: project scaffolding, database
+**Tasks 1 to 4** from the implementation plan: project scaffolding, database
 schema, authentication, the browsable product catalog, and the cart, mock checkout, orders
-and verified-buyer reviews. The catalog stays browsable **without PostgreSQL** thanks
+and verified-buyer reviews, and the admin panel. The catalog stays browsable **without PostgreSQL** thanks
 to a built-in sample-data fallback; checkout, orders and reviews need the database. The AI features (descriptions,
 sentiment, dynamic pricing, RAG chatbot) arrive in later tasks.
 
@@ -100,12 +100,38 @@ without duplicating old ones. `Product.rating` keeps the value written in the ca
 - **Safe sign-in redirect** (`lib/safe-redirect.ts`): `/login?callbackUrl=...` only sends you to a
   page on this site; anything else (another domain, `//host`, `javascript:`) goes to `/`.
 
+## Admin panel (Task 4)
+Sign in as the admin and open `/admin`. The screens are functional; their visual design comes later.
+
+| Screen | What it does |
+| --- | --- |
+| Dashboard `/admin` | Revenue (PAID, SHIPPED, DELIVERED orders), order count, orders by status, low stock (5 or fewer), latest 5 orders, customer and review counts |
+| Products `/admin/products` | Search; quick stock edit per row; create and edit forms (prices typed in dollars, stored as cents); image URLs must be https from `picsum.photos` / `fastly.picsum.photos` (the hosts `next/image` allows); delete only perfumes that were never ordered (otherwise set stock to 0) |
+| Orders `/admin/orders` | Filter by status; detail page with the allowed next steps: PENDING to PAID, PAID to SHIPPED, SHIPPED to DELIVERED, PENDING or PAID to CANCELLED. Delivered and cancelled orders are final. Cancelling puts the stock back |
+| Reviews `/admin/reviews` | Perfume and store reviews in two tabs; delete. Deleting a perfume review recalculates its rating from the remaining reviews |
+| Featured `/admin/featured` | Add a perfume to the hero carousel, change tag and colours, move up or down, remove |
+| Lists `/admin/lists` | The editable dropdown lists: categories, genders and carousel tags. Rename, add, and delete options that nothing uses |
+
+**Editable dropdowns.** The Category, Gender and Tag dropdowns have a **+** button that adds a new
+option on the spot (it is saved and selected). New options get a key generated from the name
+(`summer-picks`, or `SUMMER_PICKS` for tags) that never changes; renaming changes only the label.
+Categories, genders (`Gender` table) and tags (`FeaturedTag` table) are linked to products and
+carousel rows by foreign keys, so an option in use cannot be deleted. New categories get their own
+store page with the neutral colour theme (custom colours come with the design work). Order
+statuses stay fixed, because each step has its own rules.
+
+Security: the proxy protects the `/admin` pages and the admin layout checks the session again.
+Every `/api/admin/*` route calls `requireAdmin()` (`lib/admin/guard.ts`), which answers 401 for
+guests and 403 for non-admins, reads the role **from the database** (so a demoted admin loses access
+at once, even with an old session token), and rate-limits admin writes (300 per 10 minutes).
+Bodies are validated with zod. Status changes use compare-and-set, so two admins cancelling the
+same order at once restock it only once.
+
 ## Featured perfumes (home page hero)
 
 Which perfumes appear in the hero carousel, their order, their "New Launch" / "Best Seller" tag
 and their three bottle colours are stored in the `FeaturedProduct` table, so an admin can change
-them without touching code. Until the admin panel (Task 4) has a screen for it, edit the rows with
-`npm run db:studio`. `lib/data/featured.ts` only provides the first seed values and the
+them without touching code: use **Admin, Featured** (`/admin/featured`). `lib/data/featured.ts` only provides the first seed values and the
 fallback used when the database is unreachable. If the table is empty the hero is hidden.
 
 ## Tech stack & notable choices
@@ -143,7 +169,8 @@ app/
     orders/page.tsx  orders/[id]/page.tsx   order history and detail
     reviews/page.tsx           store (service) reviews + form
     login/page.tsx  register/page.tsx
-  admin/                   real /admin segment (admin layout + dashboard stub)
+  admin/                   admin panel: layout, dashboard, products (list/new/[id]),
+                           orders (list/[id]), reviews, featured, lists
   api/
     auth/[...nextauth]/route.ts  Auth.js handlers
     auth/register/route.ts       create account (writes to DB)
@@ -151,6 +178,9 @@ app/
     products/[slug]/route.ts    GET /api/products/[slug]
     products/[slug]/reviews/route.ts   POST a review (verified buyers only)
     orders/route.ts             POST /api/orders (mock checkout)
+    admin/...                   admin API: products, orders/[id], reviews/[id],
+                                store-reviews/[id], featured (+ [id]),
+                                options/[list] (+ [key]); all admin-only
     store-reviews/route.ts      POST a store review (customers with an order)
   layout.tsx               root: fonts (Geist + Playfair Display), Toaster
   globals.css              Tailwind v4 theme tokens
@@ -167,12 +197,15 @@ lib/
   safe-redirect.ts         same-site check for callbackUrl
   cart-store.ts            Zustand cart store (+ useCartHydrated)
   orders.ts                checkout transaction, order queries
+  admin/                   guard (requireAdmin), products, orders (status rules),
+                           reviews, featured, options (editable lists), stats, errors
   reviews.ts               review eligibility + create (recalculates rating)
   store-reviews.ts         store reviews: list, summary, eligibility, create
   data/store-reviews.ts    sample store reviews (seed + fallback)
   format.ts                price/date formatting
 prisma/
-  schema.prisma            User, Category, Product, ProductImage, Review, Order, OrderItem
+  schema.prisma            User, Category, Gender, Product, ProductImage, Review,
+                           StoreReview, Order, OrderItem, FeaturedProduct, FeaturedTag
   seed.ts                  seeds catalog + admin user (run after migrate)
 ```
 
@@ -207,8 +240,8 @@ Tests never use the development database from `.env`. Vitest and Playwright read
 | `npm run build` / `start` | Production build / serve |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Vitest: 69 tests (API filters, auth logic, schema, featured perfumes, card snapshot, orders, reviews, store reviews, rate limits, safe redirects). Files run one at a time. Uses the `scentai_test` database. |
-| `npm run test:e2e` | Playwright: 42 browser tests (carousel unlock, filters, cart, checkout, reviews, store reviews, sign-in/out, redirect and lockout). Prepares the test database, builds and starts the app on port 3100. |
+| `npm test` | Vitest: 102 tests (API filters, auth logic, schema, featured perfumes, card snapshot, orders, reviews, store reviews, rate limits, safe redirects, admin API, editable lists). Files run one at a time. Uses the `scentai_test` database. |
+| `npm run test:e2e` | Playwright: 50 browser tests (carousel unlock, filters, cart, checkout, reviews, store reviews, sign-in/out, redirect and lockout, admin panel, editable dropdowns). Prepares the test database, builds and starts the app on port 3100. |
 | `npm run test:db:prepare` | Migrate + seed the test database (also runs before tests) |
 | `npm run test:db:reset` | Drop and rebuild the test database |
 | `npm run db:migrate` | `prisma migrate dev` (needs Postgres) |
@@ -221,10 +254,10 @@ Tests never use the development database from `.env`. Vitest and Playwright read
 Prisma schema; Auth.js (login/register UI, credentials provider, admin gate via
 proxy); folder structure; env files; sample catalog data; data layer with fallback;
 product API routes; catalog grid (search/category/price/sort); product detail
-(gallery, notes, reviews, related); cart store + add-to-cart; admin dashboard stub.
+(gallery, notes, reviews, related); cart store + add-to-cart; admin gate.
 
 **Verified against PostgreSQL:** migration, seed, live product queries, registration, login,
-the admin gate, checkout, orders, reviews, store reviews, rate limits, 69 Vitest tests and 42 Playwright browser tests. Input is validated with zod (`lib/validation.ts`).
+the admin gate, checkout, orders, reviews, store reviews, rate limits, the admin panel, 102 Vitest tests and 50 Playwright browser tests. Input is validated with zod (`lib/validation.ts`).
 
 **Known gaps:** see Appendix B of `ScentAI_Interview_QA.pdf` (browser tests cover Chromium desktop only,
 rate limits are in-memory per process).
@@ -233,8 +266,10 @@ rate limits are in-memory per process).
 history/detail, verified-buyer reviews (one per user per product), store (service) reviews
 with a footer strip and a `/reviews` page.
 
-**Upcoming tasks:** Task 4 (admin panel, including order status changes),
-Tasks 5–9 (Python AI service, descriptions, sentiment, dynamic pricing, RAG
+**Done (Task 4):** admin panel with dashboard, product CRUD and stock, order status changes
+(cancel restocks), review moderation and the featured carousel editor.
+
+**Upcoming tasks:** Tasks 5–9 (Python AI service, descriptions, sentiment, dynamic pricing, RAG
 chatbot), Task 10 (integration, polish, report).
 
 ## Notes

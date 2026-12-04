@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PURCHASED_STATUSES } from "@/lib/orders";
 import type { ReviewInput } from "@/lib/validation";
@@ -57,10 +58,18 @@ export async function createReview(
         body: input.body,
       },
     });
-    const agg = await tx.review.aggregate({ where: { productId }, _avg: { rating: true } });
-    // One decimal place, like the seeded ratings (e.g. 4.3).
-    const rating = Math.round((agg._avg.rating ?? input.rating) * 10) / 10;
-    await tx.product.update({ where: { id: productId }, data: { rating } });
+    await refreshProductRating(tx, productId);
     return review;
   });
+}
+
+/**
+ * Set Product.rating to the average of its reviews, one decimal place (e.g. 4.3).
+ * 0 when no reviews are left. Call inside the transaction that added or removed a review.
+ */
+export async function refreshProductRating(tx: Prisma.TransactionClient, productId: string) {
+  const agg = await tx.review.aggregate({ where: { productId }, _avg: { rating: true } });
+  const rating = Math.round((agg._avg.rating ?? 0) * 10) / 10;
+  await tx.product.update({ where: { id: productId }, data: { rating } });
+  return rating;
 }

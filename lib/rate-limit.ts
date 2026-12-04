@@ -24,6 +24,8 @@ export const LIMITS = {
   registerPerIp: { limit: 5, windowMs: 60 * MINUTE },
   checkoutPerUser: { limit: 10, windowMs: 10 * MINUTE },
   reviewsPerUser: { limit: 10, windowMs: 60 * MINUTE },
+  /** Admin create/update/delete calls; generous, mainly a brake on a stolen session or a script. */
+  adminWritesPerUser: { limit: 300, windowMs: 10 * MINUTE },
 } satisfies Record<string, Policy>;
 
 type Bucket = { count: number; resetAt: number };
