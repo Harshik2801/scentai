@@ -12,10 +12,16 @@ from schemas import (
     DescriptionResponse,
     ErrorResponse,
     HealthResponse,
+    ModelInfoModel,
+    PricingBatchRequest,
+    PricingBatchResponse,
+    PricingFacts,
+    PricingOneResponse,
     ProductSpecs,
     SentimentRequest,
     SentimentResponse,
 )
+from pricing.engine import retrain_model, suggest_many
 from services.description_generator import generate_description
 from services.llm_client import LLMClient, LLMError, get_llm_client
 from services.sentiment_analyzer import analyze_reviews
@@ -106,3 +112,28 @@ async def sentiment(request: SentimentRequest) -> SentimentResponse | JSONRespon
         return await analyze_reviews(get_llm_client(), request)
     except LLMError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+# ---- Dynamic pricing. These are plain `def` routes: training and forecasting use the CPU,
+# so FastAPI runs them in a worker thread instead of blocking the event loop. ----
+
+
+@app.post("/ai/pricing/suggest", response_model=PricingOneResponse)
+def pricing_suggest(facts: PricingFacts) -> PricingOneResponse:
+    suggestions, info = suggest_many([facts])
+    return PricingOneResponse(suggestion=suggestions[0], model=ModelInfoModel(**info.__dict__))
+
+
+@app.post("/ai/pricing/suggest-batch", response_model=PricingBatchResponse)
+def pricing_suggest_batch(request: PricingBatchRequest) -> PricingBatchResponse:
+    suggestions, info = suggest_many(request.products)
+    return PricingBatchResponse(suggestions=suggestions, model=ModelInfoModel(**info.__dict__))
+
+
+@app.post("/ai/pricing/retrain", response_model=ModelInfoModel)
+def pricing_retrain(request: PricingBatchRequest) -> ModelInfoModel:
+    """Generate fresh synthetic history for these products, train a new model and use it."""
+    try:
+        return ModelInfoModel(**retrain_model(request.products).__dict__)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)

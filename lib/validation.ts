@@ -67,6 +67,9 @@ export const checkoutSchema = z.object({
     )
     .min(1, "Your cart is empty.")
     .max(50),
+  // The total the shopper saw on screen. When given, the server refuses to charge a different
+  // amount (a price or offer changed in the meantime) and returns the new total instead.
+  expectedTotalCents: z.number().int().min(0).max(100_000_000).optional(),
   shipping: z.object({
     name: z.string().trim().min(2, "Enter the recipient name.").max(80),
     line1: z.string().trim().min(3, "Enter the street address.").max(120),

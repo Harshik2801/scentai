@@ -8,6 +8,9 @@ import { ProductGallery } from "@/components/product-gallery";
 import { AddToCartButton } from "@/components/add-to-cart-button";
 import { ReviewsSection } from "@/components/reviews-section";
 import { SentimentSummary } from "@/components/sentiment-summary";
+import { OfferBanner } from "@/components/offer-banner";
+import { ProductViewTracker } from "@/components/product-view-tracker";
+import { discountedCents, getOffers, hoursLeft } from "@/lib/offers";
 import { getProductSentiment } from "@/lib/sentiment";
 import { ProductCard } from "@/components/product-card";
 import { StarRating } from "@/components/star-rating";
@@ -43,6 +46,15 @@ export default async function ProductPage({
 
   const sentiment = await getProductSentiment(product.id);
   const session = await auth();
+  // A signed-in shopper who keeps coming back to this perfume may have a viewer offer (a discount).
+  let offer: { percent: number; expiresAt: Date } | undefined;
+  if (session?.user?.id) {
+    try {
+      offer = (await getOffers(session.user.id, [product.id])).get(product.id);
+    } catch {
+      // Database unavailable (sample-data mode): show the normal price.
+    }
+  }
   let eligibility: ReviewEligibility = { status: "signed-out" };
   try {
     eligibility = await getReviewEligibility(session?.user?.id, product.id);
@@ -52,6 +64,7 @@ export default async function ProductPage({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
+      <ProductViewTracker slug={product.slug} />
       {/* keep the family's colour theme on the product page */}
       <div data-theme={product.category.slug} hidden />
       <Link
@@ -78,9 +91,23 @@ export default async function ProductPage({
             </div>
           </div>
 
-          <p className="font-heading text-2xl font-semibold">
-            {formatPrice(product.priceCents)}
-          </p>
+          <div className="flex items-baseline gap-3">
+            <p className="font-heading text-2xl font-semibold" data-testid="product-price">
+              {formatPrice(offer ? discountedCents(product.priceCents, offer.percent) : product.priceCents)}
+            </p>
+            {offer && (
+              <p className="text-base text-muted-foreground line-through" data-testid="product-list-price">
+                {formatPrice(product.priceCents)}
+              </p>
+            )}
+          </div>
+          {offer && (
+            <OfferBanner
+              name={product.name}
+              percent={offer.percent}
+              hoursLeft={hoursLeft(offer.expiresAt)}
+            />
+          )}
 
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">{product.category.name}</Badge>

@@ -4,3 +4,7 @@ openai>=1.50,<3
 python-dotenv>=1.0,<2
 pydantic>=2.7,<3
 python-multipart>=0.0.9
+pandas>=2.2,<4
+numpy>=1.26,<3
+scikit-learn>=1.5,<2
+joblib>=1.4,<2

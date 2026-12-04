@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Python service (its virtual environment contains JavaScript files from packages).
+    "ai-service/**",
   ]),
 ]);
 

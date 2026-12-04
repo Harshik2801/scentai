@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { selectCartSubtotal, useCart, useCartHydrated } from "@/lib/cart-store";
+import { useCart, useCartHydrated } from "@/lib/cart-store";
+import { useCartPricing } from "@/lib/use-cart-pricing";
 import { formatPrice } from "@/lib/format";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,10 @@ export function CheckoutForm({ defaultName }: { defaultName: string }) {
   const router = useRouter();
   const hydrated = useCartHydrated();
   const items = useCart((s) => s.items);
-  const subtotal = useCart(selectCartSubtotal);
+  // Current server prices (and viewer offers); the remembered price is the fallback.
+  const { prices, refresh } = useCartPricing(items.map((i) => i.productId));
+  const unitOf = (i: { productId: string; priceCents: number }) => prices[i.productId]?.unitCents ?? i.priceCents;
+  const subtotal = items.reduce((sum, i) => sum + unitOf(i) * i.quantity, 0);
   const clearCart = useCart((s) => s.clearCart);
 
   const [shipping, setShipping] = useState<Shipping>({
@@ -62,14 +66,19 @@ export function CheckoutForm({ defaultName }: { defaultName: string }) {
         // Only ids and quantities: the server decides the prices.
         body: JSON.stringify({
           items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          // The total shown on screen: the server refuses to charge anything different.
+          expectedTotalCents: subtotal,
           shipping,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         order?: { id: string };
+        priceChanged?: boolean;
       };
       if (!res.ok || !data.order) {
+        // A price or offer changed since the page loaded: show the new total, charge nothing.
+        if (data.priceChanged) await refresh();
         setError(data.error ?? "Could not place the order.");
         setLoading(false);
         return;
@@ -117,7 +126,14 @@ export function CheckoutForm({ defaultName }: { defaultName: string }) {
               <span>
                 {i.name} x {i.quantity}
               </span>
-              <span>{formatPrice(i.priceCents * i.quantity)}</span>
+              <span>
+                {formatPrice(unitOf(i) * i.quantity)}
+                {prices[i.productId]?.offerPercent ? (
+                  <span className="ml-1 text-xs text-emerald-600" data-testid="checkout-offer">
+                    ({prices[i.productId].offerPercent}% offer)
+                  </span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

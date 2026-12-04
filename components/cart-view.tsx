@@ -3,12 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MinusIcon, PlusIcon, ShoppingBagIcon, Trash2Icon } from "lucide-react";
-import {
-  MAX_PER_ITEM,
-  selectCartSubtotal,
-  useCart,
-  useCartHydrated,
-} from "@/lib/cart-store";
+import { MAX_PER_ITEM, useCart, useCartHydrated } from "@/lib/cart-store";
+import { useCartPricing } from "@/lib/use-cart-pricing";
 import { formatPrice } from "@/lib/format";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +13,10 @@ import { cn } from "@/lib/utils";
 export function CartView() {
   const hydrated = useCartHydrated();
   const items = useCart((s) => s.items);
-  const subtotal = useCart(selectCartSubtotal);
+  // Current server prices (and viewer offers); the remembered price is the fallback.
+  const { prices } = useCartPricing(items.map((i) => i.productId));
+  const unitOf = (i: { productId: string; priceCents: number }) => prices[i.productId]?.unitCents ?? i.priceCents;
+  const subtotal = items.reduce((sum, i) => sum + unitOf(i) * i.quantity, 0);
   const updateQuantity = useCart((s) => s.updateQuantity);
   const removeItem = useCart((s) => s.removeItem);
 
@@ -66,11 +65,20 @@ export function CartView() {
                     {item.name}
                   </Link>
                   <span className="font-medium">
-                    {formatPrice(item.priceCents * item.quantity)}
+                    {formatPrice(unitOf(item) * item.quantity)}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {formatPrice(item.priceCents)} each
+                  {formatPrice(unitOf(item))} each
+                  {prices[item.productId]?.offerPercent ? (
+                    <span data-testid="cart-offer">
+                      {" "}
+                      <span className="line-through">{formatPrice(prices[item.productId].priceCents)}</span>{" "}
+                      <span className="font-medium text-emerald-600">
+                        {prices[item.productId].offerPercent}% viewer offer
+                      </span>
+                    </span>
+                  ) : null}
                 </p>
                 <div className="mt-auto flex items-center gap-2">
                   <Button

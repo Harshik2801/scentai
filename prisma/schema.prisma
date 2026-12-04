@@ -35,9 +35,11 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  reviews     Review[]
-  orders      Order[]
-  storeReview StoreReview?
+  reviews      Review[]
+  orders       Order[]
+  storeReview  StoreReview?
+  productViews ProductView[]
+  priceChanges PriceChange[]
 }
 
 model Category {
@@ -48,28 +50,30 @@ model Category {
 }
 
 model Product {
-  id          String         @id @default(cuid())
-  slug        String          @unique
-  name        String
-  brand       String
-  description String
-  notes       String[]
-  sizeMl      Int
-  priceCents  Int
-  costCents   Int
-  stock       Int            @default(0)
-  gender      String         @default("unisex") // slug of a Gender row (admin-editable list)
-  genderOption Gender        @relation(fields: [gender], references: [slug])
-  rating      Float          @default(0)
-  categoryId  String
-  category    Category       @relation(fields: [categoryId], references: [id])
-  images      ProductImage[]
-  reviews     Review[]
-  orderItems  OrderItem[]
-  featured    FeaturedProduct?
-  sentiment   ProductSentiment?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id           String            @id @default(cuid())
+  slug         String            @unique
+  name         String
+  brand        String
+  description  String
+  notes        String[]
+  sizeMl       Int
+  priceCents   Int
+  costCents    Int
+  stock        Int               @default(0)
+  gender       String            @default("unisex") // slug of a Gender row (admin-editable list)
+  genderOption Gender            @relation(fields: [gender], references: [slug])
+  rating       Float             @default(0)
+  categoryId   String
+  category     Category          @relation(fields: [categoryId], references: [id])
+  images       ProductImage[]
+  reviews      Review[]
+  orderItems   OrderItem[]
+  featured     FeaturedProduct?
+  sentiment    ProductSentiment?
+  views        ProductView[]
+  priceChanges PriceChange[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   @@index([categoryId])
 }
@@ -138,48 +142,51 @@ model ProductImage {
 
 model Review {
   id         String   @id @default(cuid())
-  productId   String
-  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  authorId    String?
-  author      User?   @relation(fields: [authorId], references: [id])
-  authorName  String?
-  rating      Int
-  title       String
-  body        String
-  createdAt   DateTime @default(now())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id])
+  authorName String?
+  rating     Int
+  title      String
+  body       String
+  createdAt  DateTime @default(now())
 
-  @@index([productId])
   // One review per user per product. Rows with a NULL author (seed data) never conflict.
   @@unique([productId, authorId])
+  @@index([productId])
 }
 
 model Order {
-  id         String      @id @default(cuid())
-  userId     String
-  user       User        @relation(fields: [userId], references: [id])
-  status     OrderStatus @default(PENDING)
-  totalCents Int
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id])
+  status         OrderStatus @default(PENDING)
+  totalCents     Int
   // Mock checkout: shipping details are stored on the order as a snapshot.
   shipName       String
   shipLine1      String
   shipCity       String
   shipPostalCode String
   shipCountry    String
-  items      OrderItem[]
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([userId])
 }
 
 model OrderItem {
-  id         String   @id @default(cuid())
-  orderId    String
-  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId  String
-  product    Product  @relation(fields: [productId], references: [id])
-  quantity   Int
-  priceCents Int
+  id              String  @id @default(cuid())
+  orderId         String
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product @relation(fields: [productId], references: [id])
+  quantity        Int
+  /// Unit price actually paid (after any viewer offer).
+  priceCents      Int
+  /// Percent taken off the list price by a viewer offer; 0 when none.
+  discountPercent Int     @default(0)
 
   @@index([orderId])
   @@index([productId])
@@ -198,4 +205,40 @@ model StoreReview {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// One product page view (Task 8). Feeds the pricing engine's demand signal and the viewer
+/// offer. No IP address or user agent is stored: only an anonymous visitor id (a random
+/// cookie), the signed-in user (if any) and a device class.
+model ProductView {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  visitorId String
+  /// "mobile" | "tablet" | "desktop" | "unknown": analytics only, never used for pricing.
+  device    String
+  createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@index([userId, productId, createdAt])
+  @@index([visitorId, productId, createdAt])
+}
+
+/// Audit log of price changes made from the pricing dashboard.
+model PriceChange {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  oldPriceCents Int
+  newPriceCents Int
+  /// "AI_SUGGESTION" when applied from the pricing dashboard.
+  source        String
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([productId, createdAt])
 }

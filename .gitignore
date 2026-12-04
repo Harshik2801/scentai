@@ -55,3 +55,6 @@ __pycache__/
 
 # admin photo uploads (local disk)
 /uploads/
+
+# trained pricing model (rebuilt by POST /ai/pricing/retrain)
+ai-service/models/

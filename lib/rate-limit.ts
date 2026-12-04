@@ -30,6 +30,10 @@ export const LIMITS = {
   aiGenerationsPerUser: { limit: 20, windowMs: 10 * MINUTE },
   /** Review analysis uses the cheap text model, and "Analyze all" makes one call per perfume. */
   aiSentimentPerUser: { limit: 60, windowMs: 10 * MINUTE },
+  /** Page views recorded per visitor; stops one script from inflating the demand signal. */
+  viewsPerVisitor: { limit: 60, windowMs: 10 * MINUTE },
+  /** Pricing model retraining is CPU heavy. */
+  pricingRetrainPerUser: { limit: 5, windowMs: 10 * MINUTE },
 } satisfies Record<string, Policy>;
 
 type Bucket = { count: number; resetAt: number };

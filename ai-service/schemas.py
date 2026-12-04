@@ -1,5 +1,6 @@
 """Shared Pydantic models. Every endpoint returns a typed model or ErrorResponse."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -85,3 +86,70 @@ class SentimentResponse(BaseModel):
     sentimentBreakdown: SentimentBreakdown
     issues: list[ReviewIssue]
     reviewAnalyses: list[ReviewAnalysis]
+
+
+# ---- Dynamic pricing (Task 8) ----
+
+
+class PricingFacts(BaseModel):
+    """What the shop knows about one perfume right now. Prices are in cents."""
+
+    productId: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=120)
+    costCents: int = Field(ge=0, le=10_000_000)
+    priceCents: int = Field(ge=1, le=10_000_000)
+    stock: int = Field(ge=0, le=1_000_000)
+    # Real page views in the last 24 hours, and the usual views per day (None: not enough data).
+    views24h: int = Field(default=0, ge=0)
+    viewsBaselinePerDay: float | None = Field(default=None, ge=0)
+    asOf: date | None = None  # pretend "today" (tests); default is the real date
+
+
+class PriceFactor(BaseModel):
+    factor: str
+    deltaPct: float
+    text: str
+
+
+class PriceSuggestion(BaseModel):
+    productId: str
+    name: str = ""
+    currentPriceCents: int
+    suggestedPriceCents: int
+    changePct: float
+    confidence: float
+    forecastUnitsPerDay: float
+    baselineUnitsPerDay: float
+    demandRatio: float
+    elasticity: float
+    competitorPriceCents: int
+    factors: list[PriceFactor]
+    boundsNote: str | None = None
+    # Sales history and competitor prices are simulated: the shop has too few real orders.
+    simulatedData: bool = True
+
+
+class ModelInfoModel(BaseModel):
+    trainedAt: str
+    products: int
+    trainRows: int
+    testRows: int
+    maeTest: float
+    rmseTest: float
+    baselineMae: float
+    meanUnitsTest: float
+    synthetic: bool = True
+
+
+class PricingBatchRequest(BaseModel):
+    products: list[PricingFacts] = Field(default_factory=list, max_length=200)
+
+
+class PricingBatchResponse(BaseModel):
+    suggestions: list[PriceSuggestion]
+    model: ModelInfoModel
+
+
+class PricingOneResponse(BaseModel):
+    suggestion: PriceSuggestion
+    model: ModelInfoModel
