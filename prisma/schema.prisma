@@ -67,10 +67,30 @@ model Product {
   reviews     Review[]
   orderItems  OrderItem[]
   featured    FeaturedProduct?
+  sentiment   ProductSentiment?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([categoryId])
+}
+
+/// Result of the AI review analysis (Task 7): one row per product, replaced on each run.
+/// Stored so product pages never call the AI; admins re-run it from /admin/insights.
+model ProductSentiment {
+  id             String   @id @default(cuid())
+  productId      String   @unique
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  summary        String
+  positive       Int
+  negative       Int
+  mixed          Int
+  /// [{ issue, count, sentiment }]
+  issues         Json
+  /// [{ reviewId, sentiment, keyPoints }]
+  reviewAnalyses Json
+  /// Number of reviews analysed; a different number of reviews now means the result is outdated.
+  reviewCount    Int
+  analyzedAt     DateTime @default(now())
 }
 
 /// A perfume shown in the home page hero carousel. One row per featured product.

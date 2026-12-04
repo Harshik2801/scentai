@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3Icon,
   LayoutDashboardIcon,
   ListIcon,
   MessageSquareIcon,
@@ -17,6 +18,7 @@ const LINKS = [
   { href: "/admin/products", label: "Products", icon: PackageIcon },
   { href: "/admin/orders", label: "Orders", icon: ReceiptIcon },
   { href: "/admin/reviews", label: "Reviews", icon: MessageSquareIcon },
+  { href: "/admin/insights", label: "Insights", icon: BarChart3Icon },
   { href: "/admin/featured", label: "Featured", icon: SparklesIcon },
   { href: "/admin/lists", label: "Lists", icon: ListIcon },
 ];

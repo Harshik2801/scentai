@@ -36,14 +36,15 @@ const MIME_BY_EXT: Record<string, ImageKind["mime"]> = {
 };
 
 function uploadDir() {
-  return path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"));
+  return path.resolve(process.env.UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "uploads"));
 }
 
 /** Save the bytes under a new random name and return the public URL path. */
 export async function saveUpload(bytes: Uint8Array, kind: ImageKind): Promise<string> {
   const name = `${randomUUID()}.${kind.ext}`;
+  // turbopackIgnore: the path is only known at run time; tell the bundler not to trace it.
   await mkdir(uploadDir(), { recursive: true });
-  await writeFile(path.join(uploadDir(), name), bytes);
+  await writeFile(path.join(/* turbopackIgnore: true */ uploadDir(), name), bytes);
   return UPLOAD_URL_PREFIX + name;
 }
 
@@ -51,7 +52,7 @@ export async function saveUpload(bytes: Uint8Array, kind: ImageKind): Promise<st
 export async function readUpload(name: string): Promise<{ data: Buffer; mime: string } | null> {
   if (!UPLOAD_NAME_RE.test(name)) return null;
   try {
-    const data = await readFile(path.join(uploadDir(), name));
+    const data = await readFile(path.join(/* turbopackIgnore: true */ uploadDir(), name));
     return { data, mime: MIME_BY_EXT[name.split(".").pop()!] };
   } catch {
     return null;

@@ -8,9 +8,17 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import get_settings
-from schemas import DescriptionResponse, ErrorResponse, HealthResponse, ProductSpecs
+from schemas import (
+    DescriptionResponse,
+    ErrorResponse,
+    HealthResponse,
+    ProductSpecs,
+    SentimentRequest,
+    SentimentResponse,
+)
 from services.description_generator import generate_description
 from services.llm_client import LLMClient, LLMError, get_llm_client
+from services.sentiment_analyzer import analyze_reviews
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -83,5 +91,18 @@ async def descriptions(
         return await generate_description(
             get_llm_client(), data, image.content_type, parsed
         )
+    except LLMError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+@app.post(
+    "/ai/sentiment",
+    response_model=SentimentResponse,
+    responses={400: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
+)
+async def sentiment(request: SentimentRequest) -> SentimentResponse | JSONResponse:
+    """Classify a product's reviews and summarise them. No reviews gives an empty state."""
+    try:
+        return await analyze_reviews(get_llm_client(), request)
     except LLMError as exc:
         return JSONResponse({"error": str(exc)}, status_code=502)

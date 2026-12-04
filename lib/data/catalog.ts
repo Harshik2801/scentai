@@ -1,4 +1,5 @@
 import { extraReviews } from "./extra-reviews";
+import { sentimentReviewsFor } from "./sentiment-reviews";
 /**
  * ScentAI sample catalog.
  *
@@ -573,3 +574,5 @@ export const products: ProductSeed[] = [
 
 // Two more written customer reviews per perfume (see extra-reviews.ts).
 for (const p of products) p.reviews.push(...(extraReviews[p.slug] ?? []));
+// Reviews with recurring complaints for the AI sentiment analysis (see sentiment-reviews.ts).
+products.forEach((p, i) => p.reviews.push(...sentimentReviewsFor(i, p.slug, p.name)));

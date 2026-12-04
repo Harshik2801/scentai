@@ -28,6 +28,8 @@ export const LIMITS = {
   adminWritesPerUser: { limit: 300, windowMs: 10 * MINUTE },
   /** AI description calls cost money (vision model), so they get their own, tighter limit. */
   aiGenerationsPerUser: { limit: 20, windowMs: 10 * MINUTE },
+  /** Review analysis uses the cheap text model, and "Analyze all" makes one call per perfume. */
+  aiSentimentPerUser: { limit: 60, windowMs: 10 * MINUTE },
 } satisfies Record<string, Policy>;
 
 type Bucket = { count: number; resetAt: number };

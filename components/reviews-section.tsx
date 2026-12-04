@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/format";
 import type { ProductView } from "@/lib/products";
 import type { ReviewEligibility } from "@/lib/reviews";
 import { ReviewForm } from "@/components/review-form";
+import { PagedList } from "@/components/paged-list";
 
 export function ReviewsSection({
   product,
@@ -33,7 +34,7 @@ export function ReviewsSection({
           No reviews yet. Be the first to share your impression.
         </p>
       ) : (
-        <div className="space-y-3">
+        <PagedList label="reviews" className="space-y-3">
           {reviews.map((r) => (
             <article key={r.id} className="rounded-lg border p-4">
               <div className="flex items-center justify-between">
@@ -49,7 +50,7 @@ export function ReviewsSection({
               </p>
             </article>
           ))}
-        </div>
+        </PagedList>
       )}
     </section>
   );

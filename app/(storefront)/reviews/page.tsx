@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { PagedList } from "@/components/paged-list";
 import { ReviewForm } from "@/components/review-form";
 import { StarRating } from "@/components/star-rating";
 import { formatDate } from "@/lib/format";
@@ -46,7 +47,7 @@ export default async function StoreReviewsPage() {
 
       <ReviewForm target={{ kind: "store" }} eligibility={eligibility} />
 
-      <div className="space-y-3">
+      <PagedList label="reviews" className="space-y-3">
         {reviews.map((r) => (
           <article key={r.id} className="rounded-lg border p-4" data-testid="store-review">
             <div className="flex items-center justify-between">
@@ -60,7 +61,7 @@ export default async function StoreReviewsPage() {
             </p>
           </article>
         ))}
-      </div>
+      </PagedList>
     </div>
   );
 }

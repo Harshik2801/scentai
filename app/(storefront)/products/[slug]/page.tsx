@@ -7,6 +7,8 @@ import { getReviewEligibility, type ReviewEligibility } from "@/lib/reviews";
 import { ProductGallery } from "@/components/product-gallery";
 import { AddToCartButton } from "@/components/add-to-cart-button";
 import { ReviewsSection } from "@/components/reviews-section";
+import { SentimentSummary } from "@/components/sentiment-summary";
+import { getProductSentiment } from "@/lib/sentiment";
 import { ProductCard } from "@/components/product-card";
 import { StarRating } from "@/components/star-rating";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +41,7 @@ export default async function ProductPage({
     .filter((p) => p.id !== product.id)
     .slice(0, 4);
 
+  const sentiment = await getProductSentiment(product.id);
   const session = await auth();
   let eligibility: ReviewEligibility = { status: "signed-out" };
   try {
@@ -110,6 +113,7 @@ export default async function ProductPage({
       </div>
 
       <Separator className="my-10" />
+      <SentimentSummary sentiment={sentiment} />
       <ReviewsSection product={product} eligibility={eligibility} />
 
       {related.length > 0 && (

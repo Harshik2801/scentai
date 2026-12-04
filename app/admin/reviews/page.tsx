@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listProductReviewsForAdmin, listStoreReviewsForAdmin } from "@/lib/admin/reviews";
 import { formatDate } from "@/lib/format";
 import { DeleteReviewButton } from "@/components/admin/delete-review-button";
+import { PagedList } from "@/components/paged-list";
 import { StarRating } from "@/components/star-rating";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +72,7 @@ export default async function AdminReviewsPage({
         {rows.length} review(s). Deleting a perfume review recalculates that perfume&apos;s rating.
       </p>
 
-      <ul className="space-y-3">
+      <PagedList as="ul" label="reviews" className="space-y-3" key={tab}>
         {rows.map((r) => (
           <li key={r.id} className="rounded-xl border p-4" data-testid="admin-review">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,7 +98,7 @@ export default async function AdminReviewsPage({
             </div>
           </li>
         ))}
-      </ul>
+      </PagedList>
     </div>
   );
 }

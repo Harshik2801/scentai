@@ -90,7 +90,8 @@ async function main() {
     for (const r of p.reviews) {
       await prisma.review.upsert({
         where: { id: r.id },
-        update: {},
+        // Only the date is refreshed, so corrected sample dates reach an already-seeded database.
+        update: { createdAt: new Date(r.createdAt) },
         create: {
           id: r.id,
           productId: product.id,

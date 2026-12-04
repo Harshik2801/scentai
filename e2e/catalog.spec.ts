@@ -140,6 +140,11 @@ test.describe("product page", () => {
     await expect(page.getByText("$210.00")).toBeVisible();
     await expect(page.getByText("Fragrance notes")).toBeVisible();
     await expect(page.getByText("Customer reviews")).toBeVisible();
+    // Reviews show 5 at a time: the seeded review by Karim N. is on a later page.
+    await expect(page.locator("article")).toHaveCount(5);
+    for (let i = 0; i < 5 && (await page.getByText("Karim N.").count()) === 0; i++) {
+      await page.getByTestId("pager").getByRole("button", { name: /^Next/ }).click();
+    }
     await expect(page.getByText("Karim N.")).toBeVisible();
     await expect(page.getByRole("link", { name: /Woody perfumes/ })).toHaveAttribute("href", "/category/woody");
   });
