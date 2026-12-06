@@ -30,11 +30,17 @@ class LLMClient:
         model: str | None = None,
         temperature: float = 0.7,
         json_mode: bool = False,
+        history: list[dict] | None = None,
     ) -> str:
-        """Send one user prompt (plus optional system prompt), return the text."""
+        """Send one user prompt (plus optional system prompt), return the text.
+
+        `history` is earlier {"role", "content"} turns, placed between the system prompt
+        and the new prompt.
+        """
         messages: list[dict] = []
         if system:
             messages.append({"role": "system", "content": system})
+        messages.extend(history or [])
         messages.append({"role": "user", "content": prompt})
         return await self._complete(
             messages, model or self._settings.chat_model, temperature, json_mode
@@ -68,6 +74,19 @@ class LLMClient:
         return await self._complete(
             messages, model or self._settings.vision_model, temperature, json_mode
         )
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts in one request; vectors come back in the same order as `texts`."""
+        if not texts:
+            return []
+        try:
+            response = await self._client.embeddings.create(
+                model=self._settings.embedding_model, input=texts
+            )
+        except Exception as exc:
+            raise LLMError(f"OpenAI embedding request failed: {type(exc).__name__}") from exc
+        # The API tags each vector with its input position; sort so order is guaranteed.
+        return [item.embedding for item in sorted(response.data, key=lambda d: d.index)]
 
     async def check_connection(self) -> None:
         """Cheap authenticated call (lists models, uses no tokens). Raises LLMError."""

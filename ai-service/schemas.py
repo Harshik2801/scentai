@@ -153,3 +153,65 @@ class PricingBatchResponse(BaseModel):
 class PricingOneResponse(BaseModel):
     suggestion: PriceSuggestion
     model: ModelInfoModel
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class OrderItemContext(BaseModel):
+    name: str = Field(max_length=200)
+    quantity: int = Field(ge=1, le=1000)
+
+
+class OrderContext(BaseModel):
+    """One of the SIGNED-IN customer's own orders, read by the web app for this request."""
+
+    id: str = Field(max_length=50)
+    number: str = Field(max_length=20)
+    status: Literal["PENDING", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"]
+    placedOn: str = Field(max_length=20)
+    totalCents: int = Field(ge=0)
+    items: list[OrderItemContext] = Field(max_length=50)
+    # Computed by the web app from its own rules, so the model never decides this.
+    cancellable: bool
+
+
+class AccountContext(BaseModel):
+    signedIn: bool = False
+    # True when the web app could not load the orders (database trouble).
+    ordersUnavailable: bool = False
+    orders: list[OrderContext] = Field(default_factory=list, max_length=10)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+    account: AccountContext = Field(default_factory=AccountContext)
+    # Earlier turns of this conversation; the service uses only the last few.
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
+
+
+class ChatSource(BaseModel):
+    id: str
+    type: Literal["product", "faq", "policy", "order"]
+    title: str
+    url: str
+
+
+class ChatAction(BaseModel):
+    type: Literal["add_to_cart", "order", "cancel_order"]
+    productSlug: str = ""
+    orderId: str = ""
+    quantity: int = 1
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    sources: list[ChatSource]
+    actions: list[ChatAction] = Field(default_factory=list)
+
+
+class ReindexResponse(BaseModel):
+    # Number of chunks now stored, per collection: {"products": 12, "faqs": 8, "policies": 9}.
+    indexed: dict[str, int]

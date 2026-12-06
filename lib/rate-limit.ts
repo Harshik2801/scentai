@@ -34,6 +34,14 @@ export const LIMITS = {
   viewsPerVisitor: { limit: 60, windowMs: 10 * MINUTE },
   /** Pricing model retraining is CPU heavy. */
   pricingRetrainPerUser: { limit: 5, windowMs: 10 * MINUTE },
+  /** A customer cancelling their own orders. */
+  orderCancelPerUser: { limit: 20, windowMs: 10 * MINUTE },
+  /** Chatbot questions each call the embedding and chat models, so they are limited per visitor. */
+  chatbotPerIp: { limit: 30, windowMs: 10 * MINUTE },
+  /** Rebuilding the chatbot index re-embeds every product, FAQ and policy section. */
+  chatbotReindexPerUser: { limit: 5, windowMs: 10 * MINUTE },
+  /** Saving or withdrawing the cookie choice (it can delete stored views). */
+  consentPerIp: { limit: 30, windowMs: 10 * MINUTE },
 } satisfies Record<string, Policy>;
 
 type Bucket = { count: number; resetAt: number };

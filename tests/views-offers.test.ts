@@ -28,6 +28,7 @@ import {
 } from "@/lib/offers";
 import { createOrder, PriceChangedError } from "@/lib/orders";
 import { LIMITS, resetAllRateLimits } from "@/lib/rate-limit";
+import { CONSENT_COOKIE } from "@/lib/consent";
 import { VISITOR_COOKIE } from "@/lib/views";
 import { prisma } from "@/lib/prisma";
 
@@ -100,6 +101,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   resetAllRateLimits();
   jar.clear();
+  jar.set(CONSENT_COOKIE, "accepted"); // these tests are about visitors who allowed tracking
   setCalls.length = 0;
   as(null);
   await prisma.productView.deleteMany({ where: { productId: { in: [product.id, second.id] } } });

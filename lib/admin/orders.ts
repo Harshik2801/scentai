@@ -48,12 +48,17 @@ export function getOrderForAdmin(id: string) {
 /**
  * Change the status. The update only matches while the order still has the status we
  * validated against (compare-and-set), so two admins clicking at once cannot both
+
  * cancel an order and restock it twice.
+ *
+ * `ownerId` is for customers cancelling their own order: the lookup then also requires
+ * userId = ownerId, so someone else's order is reported as "not found" (same answer as for
+ * an id that does not exist). Admins leave it out.
  */
-export async function updateOrderStatus(id: string, to: OrderStatus) {
+export async function updateOrderStatus(id: string, to: OrderStatus, ownerId?: string) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
-      where: { id },
+    const order = await tx.order.findFirst({
+      where: { id, ...(ownerId ? { userId: ownerId } : {}) },
       select: { status: true, items: { select: { productId: true, quantity: true } } },
     });
     if (!order) throw new AdminError("Order not found.", 404);
@@ -63,7 +68,7 @@ export async function updateOrderStatus(id: string, to: OrderStatus) {
     }
 
     const updated = await tx.order.updateMany({
-      where: { id, status: order.status },
+      where: { id, status: order.status, ...(ownerId ? { userId: ownerId } : {}) },
       data: { status: to },
     });
     if (updated.count === 0) {

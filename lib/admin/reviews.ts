@@ -1,24 +1,41 @@
 import { prisma } from "@/lib/prisma";
 import { refreshProductRating } from "@/lib/reviews";
 import { AdminError } from "@/lib/admin/errors";
+import { DEFAULT_PAGE_SIZE, pageInfo } from "@/lib/paging";
 
-/** Review moderation (Task 4): admins can list and delete perfume and store reviews. */
-
-export function listProductReviewsForAdmin() {
-  return prisma.review.findMany({
-    orderBy: { createdAt: "desc" },
+/**
+ * Review moderation (Task 4): admins can list and delete perfume and store reviews.
+ *
+ * The lists are paged IN THE DATABASE (skip/take), so only one page is loaded and sent however
+ * many reviews exist. `requestedPage` comes from ?page= and is moved back to the last page when
+ * it is past the end.
+ */
+export async function listProductReviewsForAdmin(requestedPage = 1, pageSize = DEFAULT_PAGE_SIZE) {
+  const total = await prisma.review.count();
+  const info = pageInfo(requestedPage, total, pageSize);
+  const rows = await prisma.review.findMany({
+    // id as a tie-breaker keeps the order stable when reviews share a timestamp
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: info.skip,
+    take: pageSize,
     include: {
       product: { select: { name: true, slug: true } },
       author: { select: { email: true } },
     },
   });
+  return { rows, info };
 }
 
-export function listStoreReviewsForAdmin() {
-  return prisma.storeReview.findMany({
-    orderBy: { createdAt: "desc" },
+export async function listStoreReviewsForAdmin(requestedPage = 1, pageSize = DEFAULT_PAGE_SIZE) {
+  const total = await prisma.storeReview.count();
+  const info = pageInfo(requestedPage, total, pageSize);
+  const rows = await prisma.storeReview.findMany({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: info.skip,
+    take: pageSize,
     include: { author: { select: { email: true } } },
   });
+  return { rows, info };
 }
 
 /** Delete a perfume review and recalculate that perfume's average rating. */

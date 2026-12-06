@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { createReview, getReviewEligibility } from "@/lib/reviews";
+import { refreshSentimentInBackground } from "@/lib/sentiment-refresh";
 import { reviewSchema } from "@/lib/validation";
 import { consume, LIMITS, tooManyRequests } from "@/lib/rate-limit";
 
@@ -61,6 +62,8 @@ export async function POST(
       product.id,
       parsed.data,
     );
+    // The AI summary on the product page is re-made from the new review set, after we respond.
+    refreshSentimentInBackground(product.id);
     return NextResponse.json({ review: { id: review.id } }, { status: 201 });
   } catch (err) {
     // The unique index is the real guard: two simultaneous submits both pass the check above.

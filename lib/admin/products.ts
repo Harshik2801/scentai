@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { ProductInput, ProductUpdate } from "@/lib/validation";
 import { AdminError } from "@/lib/admin/errors";
+import { deleteUnusedUploads } from "@/lib/upload-cleanup";
 
 /** Admin product management (Task 4). */
 
@@ -77,7 +78,11 @@ export async function updateProduct(id: string, input: ProductUpdate) {
   const { images, ...fields } = input;
   await assertOptionsExist(fields);
   try {
-    return await prisma.$transaction(async (tx) => {
+    // Photos the product had before, so the ones that are dropped can be removed afterwards.
+    const before = images
+      ? (await prisma.productImage.findMany({ where: { productId: id }, select: { url: true } })).map((i) => i.url)
+      : [];
+    const updated = await prisma.$transaction(async (tx) => {
       const product = await tx.product.update({
         where: { id },
         data: fields,
@@ -91,6 +96,9 @@ export async function updateProduct(id: string, input: ProductUpdate) {
       }
       return product;
     });
+    // After the change is saved: remove uploaded files that no product image uses any more.
+    if (images) await deleteUnusedUploads(before);
+    return updated;
   } catch (err) {
     translate(err);
   }
@@ -113,7 +121,9 @@ export async function deleteProduct(id: string) {
     );
   }
   try {
+    const photos = (await prisma.productImage.findMany({ where: { productId: id }, select: { url: true } })).map((i) => i.url);
     await prisma.product.delete({ where: { id } });
+    await deleteUnusedUploads(photos); // the image rows are gone, so their files are unused now
   } catch (err) {
     // An order placed between the check and the delete hits the foreign key (P2003).
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {

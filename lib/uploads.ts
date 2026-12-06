@@ -1,17 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { getStorage } from "@/lib/storage";
 import { UPLOAD_NAME_RE, UPLOAD_URL_PREFIX } from "@/lib/upload-url";
 
 /**
- * Product photos uploaded by admins, stored as files on local disk.
- *
- * Files live in UPLOAD_DIR (default: ./uploads, gitignored), NOT in public/: Next.js only
- * serves public/ files that existed when the server started, so new uploads would 404 in
- * production. They are served by GET /api/uploads/[name] instead.
- *
- * Local disk fits one server (development, a VPS). Serverless hosts have no persistent
- * disk, so production there needs object storage (S3, Cloudinary, Vercel Blob).
+ * Product photos uploaded by admins. The bytes go to the configured storage driver (local disk by
+ * default, or an S3-compatible bucket: see lib/storage.ts) under a random name, and the shop
+ * serves them from GET /api/uploads/[name], not from public/ (Next.js only serves public/ files
+ * that existed when the server started, so new uploads would 404 in production).
  */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -29,32 +24,15 @@ export function sniffImage(bytes: Uint8Array): ImageKind | null {
   return null;
 }
 
-const MIME_BY_EXT: Record<string, ImageKind["mime"]> = {
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-};
-
-function uploadDir() {
-  return path.resolve(process.env.UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "uploads"));
-}
-
 /** Save the bytes under a new random name and return the public URL path. */
 export async function saveUpload(bytes: Uint8Array, kind: ImageKind): Promise<string> {
   const name = `${randomUUID()}.${kind.ext}`;
-  // turbopackIgnore: the path is only known at run time; tell the bundler not to trace it.
-  await mkdir(uploadDir(), { recursive: true });
-  await writeFile(path.join(/* turbopackIgnore: true */ uploadDir(), name), bytes);
+  await (await getStorage()).put(name, bytes, kind.mime);
   return UPLOAD_URL_PREFIX + name;
 }
 
 /** Read a stored file, or null when the name is invalid or the file does not exist. */
 export async function readUpload(name: string): Promise<{ data: Buffer; mime: string } | null> {
   if (!UPLOAD_NAME_RE.test(name)) return null;
-  try {
-    const data = await readFile(path.join(/* turbopackIgnore: true */ uploadDir(), name));
-    return { data, mime: MIME_BY_EXT[name.split(".").pop()!] };
-  } catch {
-    return null;
-  }
+  return (await getStorage()).get(name);
 }

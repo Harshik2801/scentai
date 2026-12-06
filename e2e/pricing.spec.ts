@@ -16,6 +16,15 @@ const ADMIN_EMAIL = process.env.ADMIN_SEED_EMAIL ?? "admin@scentai.test";
 const ADMIN_PASSWORD = process.env.ADMIN_SEED_PASSWORD ?? "admin12345";
 const HOUR = 3_600_000;
 const AI_URL = process.env.AI_SERVICE_URL ?? "http://127.0.0.1:8000";
+const AI_KEY = process.env.AI_SERVICE_API_KEY ?? "";
+/** A visitor who accepted cookies: the pricing tests are about what happens when views are counted. */
+const ACCEPTED = {
+  cookies: [
+    { name: "scentai-consent", value: "accepted", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" as const },
+  ],
+  origins: [],
+};
+test.use({ storageState: ACCEPTED });
 
 let product: { id: string; slug: string; name: string; priceCents: number; stock: number };
 let buyerId: string;
@@ -43,8 +52,8 @@ test.beforeAll(async () => {
   const buyer = await prisma.user.create({ data: { email: buyerEmail, passwordHash, name: "Bea Buyer" } });
   buyerId = buyer.id;
   await prisma.user.create({ data: { email: strangerEmail, passwordHash, name: "Stan Stranger" } });
-  aiAvailable = await fetch(`${AI_URL}/ai/health`)
-    .then((r) => r.status > 0)
+  aiAvailable = await fetch(`${AI_URL}/ai/health`, { headers: AI_KEY ? { "X-API-Key": AI_KEY } : {} })
+    .then((r) => r.ok)
     .catch(() => false);
 });
 
@@ -116,7 +125,7 @@ test("another shopper sees the normal price for the same perfume", async ({ page
 
 test("the price is the same on a phone and on a computer, and the device is only counted", async ({ browser }) => {
   async function priceOn(b: Browser, options: Parameters<Browser["newContext"]>[0]) {
-    const context = await b.newContext(options);
+    const context = await b.newContext({ ...options, storageState: ACCEPTED });
     const page = await context.newPage();
     await page.goto(`/products/${product.slug}`);
     const text = await page.getByTestId("product-price").textContent();

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsButton } from "@/components/cookie-banner";
 import { StarRating } from "@/components/star-rating";
 import { getStoreReviews, getStoreReviewSummary } from "@/lib/store-reviews";
 
@@ -48,7 +49,16 @@ export async function SiteFooter() {
       )}
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p>© ScentAI — AI-powered perfume boutique.</p>
-        <p className="text-xs">A college project. Product imagery via Picsum Photos.</p>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span>A college project. Product imagery via Picsum Photos.</span>
+          <Link href="/help" className="underline underline-offset-4 hover:text-foreground">
+            Help
+          </Link>
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+            Privacy
+          </Link>
+          <CookieSettingsButton />
+        </p>
       </div>
     </footer>
   );

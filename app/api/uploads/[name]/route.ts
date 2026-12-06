@@ -7,7 +7,14 @@ import { readUpload } from "@/lib/uploads";
  */
 export async function GET(_req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params;
-  const file = await readUpload(name);
+  let file;
+  try {
+    file = await readUpload(name);
+  } catch (err) {
+    // The storage service itself failed (not "file missing"): say so instead of a false 404.
+    console.error("[uploads] read failed:", (err as Error).message);
+    return new Response("Could not read the image.", { status: 502 });
+  }
   if (!file) return new Response("Not found", { status: 404 });
   return new Response(new Uint8Array(file.data), {
     headers: {

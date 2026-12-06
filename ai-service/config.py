@@ -18,6 +18,14 @@ class Settings:
     cors_origins: list[str]
     chat_model: str
     vision_model: str
+    # Shared secret the web app sends in the X-API-Key header. Empty = no authentication
+    # (local development only: set it before the service is reachable from anywhere else).
+    service_api_key: str = ""
+    # RAG chatbot (Task 9).
+    embedding_model: str = "text-embedding-3-small"
+    chroma_dir: str = ""
+    # Below this cosine similarity a chunk does not count as relevant to the question.
+    rag_min_similarity: float = 0.3
 
 
 @lru_cache
@@ -29,4 +37,8 @@ def get_settings() -> Settings:
         cors_origins=[o.strip() for o in origins.split(",") if o.strip()],
         chat_model=os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini"),
         vision_model=os.getenv("OPENAI_VISION_MODEL", "gpt-4o"),
+        service_api_key=os.getenv("AI_SERVICE_API_KEY", "").strip(),
+        embedding_model=os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
+        chroma_dir=os.getenv("CHROMA_DIR", str(Path(__file__).parent / "data" / "chroma")),
+        rag_min_similarity=float(os.getenv("RAG_MIN_SIMILARITY", "0.3")),
     )

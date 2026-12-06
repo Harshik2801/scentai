@@ -81,9 +81,20 @@ test("the admin reviews page shows 5 at a time for each tab", async ({ page }) =
   const pager = page.getByTestId("pager");
   await expect(pager).toContainText(/Showing 1-5 of \d+ reviews/);
   await expect(pager).toContainText(/Page 1 of \d+/); // many pages: compact "Page x of y"
-  await pager.getByRole("button", { name: /^Next/ }).click();
+  // Admin lists are paged by the server: Next is a real link to ?page=2.
+  await pager.getByRole("link", { name: /^Next/ }).click();
+  await expect(page).toHaveURL(/\/admin\/reviews\?page=2$/);
   await expect(pager).toContainText(/Showing 6-10 of/);
   await expect(rows).toHaveCount(5);
+  await page.reload(); // the page number survives a reload (it is in the URL)
+  await expect(pager).toContainText(/Showing 6-10 of/);
+  await pager.getByRole("link", { name: /^Previous/ }).click();
+  await expect(pager).toContainText(/Showing 1-5 of/);
+  // a page far past the end shows the last page, not an empty list
+  await page.goto("/admin/reviews?page=99999");
+  expect(await rows.count()).toBeGreaterThan(0);
+  await expect(page.getByTestId("pager")).toContainText(/Showing \d+-\d+ of/);
+  await page.goto("/admin/reviews");
 
   await page.getByRole("link", { name: "Store reviews" }).click();
   await expect(page).toHaveURL(/tab=store/);

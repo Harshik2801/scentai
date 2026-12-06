@@ -269,6 +269,14 @@ with a footer strip and a `/reviews` page.
 **Done (Task 4):** admin panel with dashboard, product CRUD and stock, order status changes
 (cancel restocks), review moderation and the featured carousel editor.
 
+**Done (Task 9):** RAG support chatbot. The Python service (`ai-service/rag/`) indexes products, FAQs and
+policies in ChromaDB (OpenAI `text-embedding-3-small`), retrieves the top 5 chunks, reranks to 3 and has
+`gpt-4o-mini` answer with source citations. Help content lives in `lib/data/support-content.ts` (also shown
+at `/help`). The widget is `components/chatbot-widget.tsx`, talking to `POST /api/chatbot`. The index builds
+itself on the first question; rebuild it after catalog changes with `POST /api/admin/chatbot/reindex`
+(admin) or `POST /ai/chatbot/reindex`. Signed-in customers can ask about their own orders and let the
+assistant propose "add to cart", "order" or "cancel order"; each proposal is a button the customer must press,
+and the buttons use `POST /api/orders` and `POST /api/orders/[id]/cancel` (own orders only). Start with `pip install -r requirements.txt` in `ai-service`.
 **Upcoming tasks:** Tasks 5–9 (Python AI service, descriptions, sentiment, dynamic pricing, RAG
 chatbot), Task 10 (integration, polish, report).
 

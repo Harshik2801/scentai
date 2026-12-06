@@ -21,6 +21,24 @@ export default defineConfig({
   outputDir: "test-results",
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // Every test starts as a visitor who already answered the cookie question with "Decline":
+    // no banner in the way, and no page views recorded. Tests about tracking or the banner
+    // override this with their own storage state.
+    storageState: {
+      cookies: [
+        {
+          name: "scentai-consent",
+          value: "declined",
+          domain: "localhost",
+          path: "/",
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ],
+      origins: [],
+    },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     ...devices["Desktop Chrome"],
@@ -33,7 +51,12 @@ export default defineConfig({
     // .env points AUTH_URL at the dev server (port 3000). Without this override, Auth.js
     // redirects (/admin gate, sign-out) leave the test server and only work by accident
     // when something else happens to be running on port 3000.
-    env: { AUTH_URL: `http://localhost:${PORT}`, DATABASE_URL: env.DATABASE_URL },
+    env: {
+      AUTH_URL: `http://localhost:${PORT}`,
+      DATABASE_URL: env.DATABASE_URL,
+      // Tests that post reviews must not start real AI analyses.
+      SENTIMENT_AUTO_REFRESH: "off",
+    },
     // Always start our own server: a server already on 3100 might use another database.
     reuseExistingServer: false,
     timeout: 240_000,

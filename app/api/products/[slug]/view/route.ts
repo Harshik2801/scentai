@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { CONSENT_COOKIE, parseConsent } from "@/lib/consent";
 import { detectDevice, isBot } from "@/lib/devices";
 import { getOffers } from "@/lib/offers";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +18,8 @@ import {
  * POST /api/products/[slug]/view: record one page view of a perfume.
  *
  * Called by the browser after the product page loads (so link prefetching and crawlers do not
- * count). Stored: product, signed-in user (if any), an anonymous visitor id from a cookie and a
+ * count). Nothing is stored, and no visitor cookie is set, unless the visitor accepted cookies
+ * (cookie "scentai-consent"): this is checked here as well as in the browser. Stored: product, signed-in user (if any), an anonymous visitor id from a cookie and a
  * device class. Not stored: IP address or the User-Agent text.
  *
  * Returns { counted, offer, newOffer }: `offer` is the shopper's active viewer offer for this
@@ -32,10 +34,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const product = await prisma.product.findUnique({ where: { slug }, select: { id: true } });
   if (!product) return NextResponse.json({ error: "Perfume not found." }, { status: 404 });
 
+  const jar = await cookies();
+  // No consent, no tracking: no row, no visitor cookie, no offer progress.
+  if (parseConsent(jar.get(CONSENT_COOKIE)?.value) !== "accepted") {
+    return NextResponse.json({ counted: false, offer: null, newOffer: false, consent: false });
+  }
+
   const session = await auth();
   const userId = session?.user?.id ?? null;
 
-  const jar = await cookies();
   let visitorId = jar.get(VISITOR_COOKIE)?.value ?? "";
   if (!UUID_RE.test(visitorId)) {
     visitorId = randomUUID();

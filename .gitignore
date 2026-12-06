@@ -58,3 +58,4 @@ __pycache__/
 
 # trained pricing model (rebuilt by POST /ai/pricing/retrain)
 ai-service/models/
+ai-service/data/

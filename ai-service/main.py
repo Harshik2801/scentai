@@ -1,5 +1,8 @@
 """ScentAI AI service. Run: uvicorn main:app --reload --port 8000"""
 
+import logging
+import secrets
+
 from fastapi import FastAPI, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +12,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import get_settings
 from schemas import (
+    ChatAction,
+    ChatRequest,
+    ChatResponse,
+    ChatSource,
     DescriptionResponse,
     ErrorResponse,
     HealthResponse,
@@ -18,13 +25,18 @@ from schemas import (
     PricingFacts,
     PricingOneResponse,
     ProductSpecs,
+    ReindexResponse,
     SentimentRequest,
     SentimentResponse,
 )
 from pricing.engine import retrain_model, suggest_many
+from rag.ingestion import IngestionError
+from rag.pipeline import RagPipeline, get_pipeline
 from services.description_generator import generate_description
 from services.llm_client import LLMClient, LLMError, get_llm_client
 from services.sentiment_analyzer import analyze_reviews
+
+log = logging.getLogger("uvicorn.error")
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -37,6 +49,29 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+if not get_settings().service_api_key:
+    log.warning(
+        "AI_SERVICE_API_KEY is not set: every /ai/* route is open to any caller. "
+        "Set it (and the same value in the web app) before exposing this service."
+    )
+
+
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+    """Only the web app may call /ai/*: it sends the shared secret in X-API-Key.
+
+    Skipped when no key is configured (local development) and for CORS preflight requests.
+    The comparison takes the same time whatever the input, so the key cannot be guessed
+    from response times.
+    """
+    key = get_settings().service_api_key
+    if key and request.url.path.startswith("/ai/") and request.method != "OPTIONS":
+        sent = request.headers.get("x-api-key", "")
+        if not secrets.compare_digest(sent.encode(), key.encode()):
+            return JSONResponse({"error": "Unauthorized."}, status_code=401)
+    return await call_next(request)
 
 
 # Every error leaves the service as {"error": "..."}, matching ErrorResponse.
@@ -137,3 +172,41 @@ def pricing_retrain(request: PricingBatchRequest) -> ModelInfoModel:
         return ModelInfoModel(**retrain_model(request.products).__dict__)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+
+# ---- RAG chatbot ----
+@app.post(
+    "/ai/chatbot",
+    response_model=ChatResponse,
+    responses={400: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
+)
+async def chatbot(request: ChatRequest) -> ChatResponse | JSONResponse:
+    """Answer a customer question from the shop's products, FAQs and policies, with sources."""
+    history = [turn.model_dump() for turn in request.history]
+    try:
+        pipeline: RagPipeline = get_pipeline()
+        result = await pipeline.answer(request.message.strip(), history, request.account)
+    except (LLMError, IngestionError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    return ChatResponse(
+        answer=result.answer,
+        sources=[ChatSource(id=s.id, type=s.type, title=s.title, url=s.url) for s in result.sources],
+        actions=[
+            ChatAction(
+                type=a.type, productSlug=a.product_slug, orderId=a.order_id, quantity=a.quantity
+            )
+            for a in result.actions
+        ],
+    )
+
+
+@app.post(
+    "/ai/chatbot/reindex",
+    response_model=ReindexResponse,
+    responses={502: {"model": ErrorResponse}},
+)
+async def chatbot_reindex() -> ReindexResponse | JSONResponse:
+    """Re-read products, FAQs and policies from the web app and rebuild the search index."""
+    try:
+        return ReindexResponse(indexed=await get_pipeline().index_all())
+    except (LLMError, IngestionError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)

@@ -33,16 +33,26 @@ export async function aiFetch<T>(path: string, options: Options = {}): Promise<A
   const { method = "GET", body, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
 
+  // Shared secret: the AI service only answers callers that send it. Server code only, so it
+  // never reaches the browser. Empty in local development when the service is left open.
+  const apiKey = process.env.AI_SERVICE_API_KEY;
+  const headers: Record<string, string> = {};
+  if (apiKey) headers["X-API-Key"] = apiKey;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
+
   try {
     const res = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: body === undefined || isForm ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
 
     const json = await res.json().catch(() => null);
+    if (res.status === 401) {
+      console.error("[ai-client] the AI service refused the request: check that AI_SERVICE_API_KEY is the same in both .env files.");
+    }
     if (!res.ok) {
       const message =
         json && typeof json === "object" && "error" in json && typeof json.error === "string"

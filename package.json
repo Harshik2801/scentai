@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "test:db:prepare": "tsx scripts/test-db.mts prepare",
     "test:db:reset": "tsx scripts/test-db.mts reset",
+    "uploads:cleanup": "tsx scripts/cleanup-uploads.mts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio"
@@ -21,6 +22,7 @@
     "seed": "npx tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@base-ui/react": "^1.9.0",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
