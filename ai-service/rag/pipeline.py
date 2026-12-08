@@ -6,11 +6,13 @@ from typing import Awaitable, Callable
 
 from config import get_settings
 from rag.account import account_note, order_hits, wants_account
+from rag.catalog_filter import filter_products
+from rag.catalog_filter import parse as parse_constraints
 from rag.chunking import build_chunks
 from rag.embedding import Embedder
 from rag.generation import generate_answer
 from rag.ingestion import SourceData, fetch_source_data
-from rag.models import COLLECTIONS, Answer
+from rag.models import COLLECTIONS, PRODUCTS, Answer, Hit
 from rag.reranking import rerank
 from rag.retrieval import retrieve
 from rag.vector_store import VectorStore
@@ -77,18 +79,48 @@ class RagPipeline:
         hits = rerank(search_text, await retrieve(search_text, self._embedder, self._store))
         # Shop knowledge counts only when it is similar enough to the question.
         relevant = bool(hits) and max(h.score for h in hits) >= self._min_similarity
-        items = hits if relevant else []
+        notes: list[str] = []
+
+        # Exact conditions (price, size, brand, note, gender, "most expensive") are applied
+        # in code over the whole catalog, because similarity search cannot do them.
+        products = await asyncio.to_thread(self._store.all, PRODUCTS)
+        wanted = parse_constraints(query, products)
+        named = [p for p in products if p.id in wanted.named]
+        exact = filter_products(wanted, products) if wanted.filters else []
+        if wanted.filters and exact:
+            order = " sorted by price" if wanted.sort else ""
+            listed = ", ".join(str(p.metadata.get("name", "")).split(":")[0] for p in exact)
+            notes.append(
+                f"The catalog has exactly {len(exact)} product(s) matching: {wanted.describe()}"
+                f"{order}: {listed}. These are the only matches; mention all {len(exact)} (or "
+                "only the first one if asked for the single most or least expensive product)."
+            )
+            # Similar-sounding products would only be mistaken for matches, so keep only the
+            # FAQ and policy chunks from similarity search.
+            hits = [h for h in hits if h.collection != PRODUCTS]
+        elif wanted.filters:
+            notes.append(
+                f"NO product in the catalog matches: {wanted.describe()}. Say so clearly. Do not "
+                "present other products as matching; you may mention them as alternatives."
+            )
+        catalog_items = _unique(named + exact)
+        items = _unique(catalog_items + (hits if relevant else []))
+
         # The customer's own orders are added only for order questions. They carry no
         # similarity score, so this is a separate path from the relevance check above.
         about_orders = wants_account(query, history)
         if about_orders:
             items = order_hits(account) + items
-        if not items and not about_orders:
+            notes.append(account_note(account))
+        if not items and not about_orders and not wanted.filters:
             # Nothing in the shop's own data matches: do not ask the model to improvise.
             return Answer(answer=NO_INFO_ANSWER, sources=[])
-        note = account_note(account) if about_orders else ""
-        return await generate_answer(self._llm, query, items, history, note)
+        return await generate_answer(self._llm, query, items, history, " ".join(notes))
 
+
+def _unique(hits: list[Hit]) -> list[Hit]:
+    seen: set[str] = set()
+    return [h for h in hits if not (h.id in seen or seen.add(h.id))]
 
 def _search_text(query: str, history: list[dict]) -> str:
     """Short follow-ups ("add it to my cart") say nothing on their own, so search with the

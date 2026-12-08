@@ -39,6 +39,12 @@ def chunk_product(p: dict) -> Chunk:
             "category": category,
             "gender": str(p.get("gender") or ""),
             "price": price,
+            # Used by structured filtering (rag/catalog_filter.py). Chroma accepts only
+            # scalars, so the notes list is stored as one "|"-separated string.
+            "name": p["name"],
+            "notes": "|".join(p.get("notes") or []),
+            "size_ml": int(p["sizeMl"]),
+            "in_stock": p.get("stock", 0) > 0,
         },
     )
 

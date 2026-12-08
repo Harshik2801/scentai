@@ -53,6 +53,14 @@ class VectorStore:
             )
         ]
 
+    def all(self, collection: str) -> list[Hit]:
+        """Every chunk in a collection (for structured filtering over a small catalog)."""
+        res = self._collections[collection].get(include=["documents", "metadatas"])
+        return [
+            Hit(id=i, text=doc, metadata=dict(meta or {}), collection=collection, score=1.0)
+            for i, doc, meta in zip(res["ids"], res["documents"], res["metadatas"])
+        ]
+
     def ids(self, collection: str) -> set[str]:
         return set(self._collections[collection].get(include=[])["ids"])
 
