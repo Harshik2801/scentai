@@ -295,6 +295,77 @@ def test_the_price_never_rises_more_than_25_percent_and_steps_are_limited():
     assert down.suggested_cents >= 5200 * 1.4
 
 
+def test_the_step_limit_is_never_overshot_by_rounding():
+    # $90 with every factor pushing up: +15% is $103.50. Rounding must go toward the current
+    # price ($103), not up to $104 (+15.6%), which was a bug.
+    up = decide(inputs(current_cents=9000, cost_cents=4000, stock=8, forecast_per_day=7.5,
+                       baseline_per_day=5.0, month=12, is_holiday=True, competitor_ratio=1.06,
+                       views_ratio=1.7, elasticity=-1.2))
+    assert "limited" in up.bounds_note
+    assert up.suggested_cents == 10300 and up.change_pct <= 15.0
+    down = decide(inputs(current_cents=9000, cost_cents=2000, forecast_per_day=0.5, stock=900,
+                         month=7, competitor_ratio=0.8, views_ratio=0.2, elasticity=-1.8))
+    assert down.suggested_cents == 7700 and down.change_pct >= -15.0  # -15% = $76.50 -> $77
+
+
+def test_inventory_text_uses_the_right_plural():
+    one = factor(decide(inputs(stock=4)), "inventory").text  # 4 units at 4/day = 1 day
+    assert "about 1 day of sales" in one and "1 days" not in one
+    assert "about 2 days of sales" in factor(decide(inputs(stock=8)), "inventory").text
+
+
+def test_a_cut_is_only_suggested_when_it_raises_expected_revenue():
+    # Elastic demand (-1.8): a lower price brings enough extra sales, so revenue goes up.
+    elastic = decide(inputs(forecast_per_day=2.0, elasticity=-1.8))
+    assert elastic.suggested_cents < 12900
+    assert elastic.expected_revenue_pct > 0
+    # Inelastic demand (-0.6): the same cut would bring in less money, so the price is kept.
+    inelastic = decide(inputs(forecast_per_day=2.0, elasticity=-0.6))
+    assert inelastic.suggested_cents == 12900 and inelastic.change_pct == 0.0
+    assert "Price kept" in inelastic.bounds_note and "revenue" in inelastic.bounds_note
+    assert factor(inelastic, "demand").deltaPct < 0  # the reasons are still shown
+
+
+def test_cuts_never_go_below_the_profit_floor_and_effects_are_reported():
+    d = decide(inputs(current_cents=8000, cost_cents=5200, forecast_per_day=0.5, stock=900,
+                      month=7, competitor_ratio=0.8, elasticity=-3.0))
+    assert d.min_cents == 7300  # 5200 x 1.4 = 7280, up to whole units
+    assert d.suggested_cents >= d.min_cents > 5200  # never below cost x 1.4: no loss
+    raise_ = decide(inputs(forecast_per_day=7.2, stock=300))
+    assert raise_.expected_revenue_pct is not None and raise_.expected_profit_pct is not None
+    assert decide(inputs()).expected_revenue_pct is None  # no change, no effect
+
+
+def test_a_raise_stops_at_the_most_profitable_price():
+    # Cost $65, elasticity -1.9: best price = 65 x 1.9 / 0.9 = $137.22. A wanted +10% on $129
+    # ($142) is capped at $137.
+    d = decide(inputs(cost_cents=6500, forecast_per_day=7.2, stock=300, elasticity=-1.9))
+    assert d.suggested_cents == 13700 and "most profitable" in d.bounds_note
+    assert d.expected_profit_pct > 0
+    # Already above the best price ($105.56 at cost $50): the raise is dropped, not losing profit.
+    held = decide(inputs(cost_cents=5000, forecast_per_day=7.2, stock=300, elasticity=-1.9))
+    assert held.suggested_cents == 12900 and held.change_pct == 0.0
+    assert "Raise dropped" in held.bounds_note
+    # Inelastic demand has no best price inside the range: the raise goes ahead.
+    assert decide(inputs(forecast_per_day=7.2, stock=300, elasticity=-0.8)).suggested_cents == 14200
+
+
+def test_the_step_limit_holds_even_when_rounding_would_cross_it():
+    # Factors add up to exactly +15% (demand +10, views +3, competitor +2): $132 x 1.15 = $151.80,
+    # which plain rounding turns into $152 (+15.2%). The limit is checked after rounding.
+    d = decide(inputs(current_cents=13200, cost_cents=4000, forecast_per_day=7.2, stock=300,
+                      competitor_ratio=1.06, views_ratio=1.7, elasticity=-0.8))
+    assert d.suggested_cents == 15100 and d.change_pct <= 15.0
+
+
+def test_expected_effect_follows_constant_elasticity():
+    from pricing.rules_engine import expected_effect
+    revenue, profit = expected_effect(10000, 9000, 4000, -2.0)  # -10% price
+    assert revenue == round((0.9 * 0.9 ** -2.0 - 1) * 100, 1)  # +11.1%: elastic, cut pays off
+    assert profit == round(((9000 - 4000) * 0.9 ** -2.0 / 6000 - 1) * 100, 1)
+    assert expected_effect(10000, 9000, 4000, -0.5)[0] < 0  # inelastic: revenue falls
+
+
 def test_suggested_prices_are_whole_currency_units_and_tiny_moves_are_dropped():
     for stock in (8, 15, 400):
         assert decide(inputs(stock=stock)).suggested_cents % 100 == 0

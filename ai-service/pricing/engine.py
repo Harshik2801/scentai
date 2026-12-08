@@ -108,6 +108,9 @@ def suggest_one(facts: PricingFacts, model: TrainedModel, today: date) -> PriceS
         competitorPriceCents=int(round(float(history["competitor_price"].iloc[-1]) * 100)),
         factors=[PriceFactor(factor=f.factor, deltaPct=f.deltaPct, text=f.text) for f in decision.factors],
         boundsNote=decision.bounds_note,
+        minPriceCents=decision.min_cents,
+        expectedRevenueChangePct=decision.expected_revenue_pct,
+        expectedProfitChangePct=decision.expected_profit_pct,
         simulatedData=True,
     )
 

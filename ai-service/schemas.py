@@ -125,6 +125,11 @@ class PriceSuggestion(BaseModel):
     competitorPriceCents: int
     factors: list[PriceFactor]
     boundsNote: str | None = None
+    # Lowest allowed price (cost x 1.4): every sale keeps a profit.
+    minPriceCents: int = 0
+    # Estimated change in daily revenue and profit if the suggestion is applied (None = no change).
+    expectedRevenueChangePct: float | None = None
+    expectedProfitChangePct: float | None = None
     # Sales history and competitor prices are simulated: the shop has too few real orders.
     simulatedData: bool = True
 

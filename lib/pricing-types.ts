@@ -21,6 +21,9 @@ export const priceSuggestionSchema = z.object({
   competitorPriceCents: z.number().int(),
   factors: z.array(priceFactorSchema),
   boundsNote: z.string().nullable().optional(),
+  minPriceCents: z.number().int().default(0),
+  expectedRevenueChangePct: z.number().nullable().optional(),
+  expectedProfitChangePct: z.number().nullable().optional(),
   simulatedData: z.boolean().default(true),
 });
 export type PriceSuggestion = z.infer<typeof priceSuggestionSchema>;

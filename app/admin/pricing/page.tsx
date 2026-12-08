@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Pricing" };
 
+const signedPct = (n: number) => `${n > 0 ? "+" : ""}${n}%`;
+
 const FACTOR_STYLE = (pct: number) =>
   pct > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400";
 
@@ -148,6 +150,18 @@ export default async function AdminPricingPage() {
                       </ul>
                     )}
                     {s.boundsNote && <p className="text-xs text-muted-foreground">{s.boundsNote}.</p>}
+                    {s.expectedRevenueChangePct != null && (
+                      <p className="text-xs text-muted-foreground" data-testid="pricing-effect">
+                        Expected effect per day (estimate): revenue {signedPct(s.expectedRevenueChangePct)}
+                        {s.expectedProfitChangePct != null && <>, profit {signedPct(s.expectedProfitChangePct)}</>}.
+                      </p>
+                    )}
+                    {s.minPriceCents > 0 && (
+                      <p className="text-xs text-muted-foreground" data-testid="pricing-floor">
+                        Lowest allowed price {formatPrice(s.minPriceCents)} (cost x 1.4), so every sale still
+                        makes a profit.
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       Forecast {s.forecastUnitsPerDay} units/day vs {s.baselineUnitsPerDay} usual (
                       {s.demandRatio}x). Price sensitivity {s.elasticity}. Competitor price (simulated){" "}
